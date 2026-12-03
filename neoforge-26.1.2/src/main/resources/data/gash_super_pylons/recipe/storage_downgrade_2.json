@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "gash_super_pylons:storage_downgrade_1",
+    "minecraft:flint"
+  ],
+  "result": {
+    "id": "gash_super_pylons:storage_downgrade_2",
+    "count": 1
+  }
+}

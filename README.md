@@ -126,6 +126,10 @@ Os upgrades com receita também aparecem no JEI quando o mod está instalado.
 | V | 400.000.000 FE | 400.000 FE | 15×15×15 |
 | VI | 2.000.000.000 FE | Ilimitada | 17×17×17 |
 
+- **Storage Downgrade I** limita o armazenamento de itens a uma pilha do item guardado. A receita usa uma Base de Upgrade e um sílex.
+- **Storage Downgrade II** limita o armazenamento a um item. A receita usa o Downgrade I e um sílex. Os dois tiers usam o mesmo slot dos upgrades de armazenamento.
+- **Fluid Placer** e **Fluid Collector** têm tanque próprio e operam no bloco ao lado, na direção de trabalho. O Placer usa 1.000 mB para colocar uma fonte. O Collector recolhe 1.000 mB de uma fonte quando há espaço no tanque. Combine Fluid Storage com Insert Fluid para fazer o Placer ou com Extract Fluid para fazer o Collector.
+
 #### Filtro, ímã e processamento
 
 - **Filter** abre com botão direito e as mãos vazias. Use um item no cursor ou arraste do JEI para preencher um dos 27 slots. Botão direito limpa o slot e botão do meio permite selecionar uma tag do item. O filtro começa em modo de bloqueio e pode alternar para permissão.
@@ -133,7 +137,7 @@ Os upgrades com receita também aparecem no JEI quando o mod está instalado.
 - **Smelt** usa receitas de fornalha. **Crush** tritura cobbles em cascalho, cascalho em areia e sílex, terracota em areia vermelha e pedras nas variantes quebradas disponíveis. Também processa blocos de minério e usa os pós equivalentes de `c:dust` quando disponíveis.
 - O **Crush** recupera quatro quartzos por bloco de quartzo, quatro fragmentos por bloco de ametista e quatro fragmentos correspondentes por bloco compactado de GeOre. Quantity aumenta a quantidade processada em cada ciclo, com o mesmo rendimento por bloco.
 - No Crush, blocos de minério rendem 2, 3, 4 ou 5 unidades de minério bruto ou gema nos tiers Quantity 0, II, IV e VI. Redstone e lápis-lazúli rendem seis vezes esse valor. Lingotes e gemas rendem um pó. Minério bruto rende 2, 4 ou 6 pós nos tiers 0, IV e VI. O tier intermediário mantém o rendimento do tier anterior.
-- O processamento envia os resultados para o inventário abaixo e funciona com geradores de itens quando existe uma receita para o produto gerado. Speed define o intervalo e Quantity define o máximo de itens processados por ciclo. Cada item custa 1.000 FE, consumidos primeiro do próprio pylon ou de um pylon Energy vizinho. Se não houver FE suficiente, gasta um uso da reserva de combustível ou busca combustível de um inventário lateral. Um carvão rende 8 usos. O saldo só diminui ao processar.
+- O processamento envia os resultados para o inventário abaixo e funciona com geradores de itens quando existe uma receita para o produto gerado. Speed define o intervalo e Quantity define o máximo de itens processados por ciclo, com ou sem Super. Cada item custa 1.000 FE, consumidos primeiro do próprio pylon ou de um pylon Energy vizinho. Se não houver FE suficiente, gasta um uso da reserva de combustível ou busca combustível de um inventário lateral. Um carvão rende 8 usos. O saldo só diminui ao processar.
 
 As receitas de processamento aparecem na categoria **Crush** do JEI, com rendimentos e chances por tier de Quantity. O EMI usa essa integração com o JEI instalado junto.
 

@@ -27,7 +27,7 @@ final class PylonTooltip {
                     Component.translatable("tooltip.gash_super_pylons.target_quantity", name, upgrade.tier() + 1) :
                     Component.translatable("tooltip.gash_super_pylons.quantity_info", name, upgrade.value());
                 case RANGE -> rangeInfo(pylon, upgrade, name);
-                case STORAGE -> Component.translatable("tooltip.gash_super_pylons.capacity_info", name,
+                case STORAGE -> upgrade.isStorageDowngrade() ? name : Component.translatable("tooltip.gash_super_pylons.capacity_info", name,
                     upgrade == PylonUpgrade.STORAGE_6 ? capacityLabel(Long.MAX_VALUE) : "×" + upgrade.value());
                 case SPECIALTY -> upgrade == PylonUpgrade.DROPPER ?
                     Component.translatable("tooltip.gash_super_pylons.dropper_distance", name, pylon.dropDistance()) : name;

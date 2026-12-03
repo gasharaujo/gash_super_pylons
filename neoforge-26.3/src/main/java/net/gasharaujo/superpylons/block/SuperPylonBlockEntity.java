@@ -189,7 +189,8 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
         loadXpFluid(input.getIntOr("xp_fluid_remainder", 0), input.getStringOr("xp_fluid_id", ""));
         outputBuffer.clear();
         outputBuffer.addAll(input.read("harvest", ItemStack.CODEC.listOf()).orElse(List.of()));
-        contents.restore(input.read("stored_item", ItemStack.CODEC).orElse(ItemStack.EMPTY), input.getLongOr("stored_count", 0), getItemCapacity());
+        ItemStack stored = input.read("stored_item", ItemStack.CODEC).orElse(ItemStack.EMPTY);
+        contents.restore(stored, input.getLongOr("stored_count", 0), getItemCapacity(stored));
         loadWorkshopStatus(input.getStringOr("workshop_status", "connections"), input.getLongOr("workshop_cost", 0));
         FluidResource resource = input.read("fluid_template", FluidResource.CODEC).orElse(FluidResource.EMPTY);
         tank.restore(new PylonTank.State<>(resource.isEmpty() || !canFillFluid(resource.getFluid()) ? null : resource,
@@ -307,6 +308,14 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
 
     @Override
     protected int minimumY(ServerLevel server) { return server.getMinY(); }
+
+    @Override
+    protected void placeStoredFluid(ServerLevel server, ServerPlayer player, BlockPos pos) {
+        if (placeFluidSource(server, player, pos, tank.resource().getFluid())) {
+            tank.extract(1000, false);
+            sync();
+        }
+    }
 
     @Override
     protected boolean collectFluidSource(ServerLevel server, ServerPlayer player, BlockPos pos, BlockState state) {
@@ -612,7 +621,7 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
         @Override public long getAmountAsLong(int index) { return index == 0 && canExtractItems() ? getAvailableItemCount() : 0; }
         @Override public long getCapacityAsLong(int index, ItemResource resource) {
             if (resource.isEmpty()) return index == 0 && (hasItemStorage() || isVoid()) ? getItemCapacity() : 0;
-            return isValid(index, resource) ? getItemCapacity() : 0;
+            return isValid(index, resource) ? getItemCapacity(resource.toStack(1)) : 0;
         }
         @Override public boolean isValid(int index, ItemResource resource) {
             return index == 0 && !resource.isEmpty() && canStoreItem(resource.toStack(1));
@@ -627,7 +636,7 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
             if (isVoid()) return accepted;
             if (accepted == 0) return 0;
             updateSnapshots(transaction);
-            return contents.add(stack, accepted, getItemCapacity());
+            return contents.add(stack, accepted, getItemCapacity(stack));
         }
 
         @Override

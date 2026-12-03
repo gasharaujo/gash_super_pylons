@@ -1,0 +1,6 @@
+{
+  "parent": "gash_super_pylons:item/upgrade_overlay",
+  "textures": {
+    "layer1": "minecraft:item/flint"
+  }
+}

@@ -33,6 +33,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
@@ -138,8 +139,15 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     public long getStoredCount() { return contents.count(); }
     public ItemStack getStoredItem() { return contents.displayItem(); }
     public long getItemCapacity() {
-        if (isWorkshop()) return 1;
-        return PylonUpgrade.itemCapacity(upgrades.get(PylonUpgrade.Slot.STORAGE));
+        return itemCapacity(contents.stackLimit());
+    }
+
+    protected long getItemCapacity(ItemStack stack) {
+        return itemCapacity(stack.isEmpty() ? contents.stackLimit() : stack.getMaxStackSize());
+    }
+
+    private long itemCapacity(int stackSize) {
+        return isWorkshop() ? 1 : PylonUpgrade.itemCapacity(upgrades.get(PylonUpgrade.Slot.STORAGE), stackSize);
     }
 
     public PylonUpgrade getGenerator() { return upgrades.get(PylonUpgrade.Slot.GENERATOR); }
@@ -164,7 +172,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     }
     public int getEnchantmentPower() {
         PylonUpgrade capacity = upgrades.get(PylonUpgrade.Slot.STORAGE);
-        return capacity == null ? 1 : capacity.tier() == 6 ? 100 : capacity.tier() * 10;
+        return capacity == null || capacity.isStorageDowngrade() ? 1 : capacity.tier() == 6 ? 100 : capacity.tier() * 10;
     }
     public int getMinimumEnchantments() {
         if (!hasSuperUpgrade()) return 1;
@@ -907,7 +915,8 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
 
     public boolean isTank() {
         PylonUpgrade generator = getGenerator();
-        return getSpecialty() == PylonUpgrade.FLUID_STORAGE || generator != null && generator.generatesFluid();
+        PylonUpgrade specialty = getSpecialty();
+        return specialty != null && specialty.storesFluid() || generator != null && generator.generatesFluid();
     }
 
     public long getFluidCapacity() {
@@ -918,7 +927,8 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     public boolean canFillFluid(Fluid fluid) {
         if (isVoid()) return fluid != Fluids.EMPTY;
         PylonUpgrade generator = getGenerator();
-        return fluid != Fluids.EMPTY && (getSpecialty() == PylonUpgrade.FLUID_STORAGE ||
+        PylonUpgrade specialty = getSpecialty();
+        return fluid != Fluids.EMPTY && (specialty != null && specialty.storesFluid() ||
             generator != null && generator.generatesFluid() && generator.generatedFluid() == fluid);
     }
 
@@ -926,6 +936,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     public abstract Component getFluidName();
     protected abstract void clearFluid();
     protected abstract void generateFluid(Fluid fluid, int amount);
+    protected abstract void placeStoredFluid(ServerLevel server, ServerPlayer player, BlockPos pos);
     protected abstract boolean interactWithTank(Player player, InteractionHand hand);
     protected abstract void capabilitiesChanged();
     protected abstract ServerPlayer getAutomationPlayer(ServerLevel level, GameProfile profile);
@@ -1003,9 +1014,10 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     long insertItemAmount(ItemStack stack, long amount, boolean simulate) {
         if (!(level instanceof ServerLevel) || amount <= 0 || !canStoreItem(stack)) return 0;
         if (isVoid()) return amount;
-        long inserted = contents.insertLimit(stack, amount, getItemCapacity());
+        long capacity = getItemCapacity(stack);
+        long inserted = contents.insertLimit(stack, amount, capacity);
         if (!simulate && inserted > 0) {
-            contents.add(stack, inserted, getItemCapacity());
+            contents.add(stack, inserted, capacity);
             sync();
         }
         return inserted;
@@ -1044,7 +1056,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     protected void returnTransferItems(ItemStack remainder, boolean copied) {
         if (remainder.isEmpty() || copied) return;
         if (!isRemoved() && !contentsDropped) {
-            int restored = contents.add(remainder, remainder.getCount(), getItemCapacity());
+            int restored = contents.add(remainder, remainder.getCount(), getItemCapacity(remainder));
             remainder = remainder.copyWithCount(remainder.getCount() - restored);
             if (restored > 0) sync();
         }
@@ -1206,8 +1218,13 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
             return;
         }
         PylonUpgrade previous = upgrades.get(next.slot());
-        if (previous != null && previous.tier() >= next.tier()) {
+        if (previous != null && (previous.tier() >= next.tier() ||
+            previous.isStorageDowngrade() != next.isStorageDowngrade())) {
             warn(player, "upgrade_slot_occupied");
+            return;
+        }
+        if (next.isStorageDowngrade() && getStoredCount() > PylonUpgrade.itemCapacity(next, contents.stackLimit())) {
+            warn(player, "storage_over_capacity");
             return;
         }
         if (next.locksItems() && getStoredCount() > 0) {
@@ -1275,7 +1292,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         PylonUpgrade storage = next.get(PylonUpgrade.Slot.STORAGE);
         PylonUpgrade energyUpgrade = next.get(PylonUpgrade.Slot.ENERGY);
         boolean energyUpgradeChanged = upgrades.get(PylonUpgrade.Slot.ENERGY) != energyUpgrade;
-        boolean nextTank = specialty == PylonUpgrade.FLUID_STORAGE || generator != null && generator.generatesFluid();
+        boolean nextTank = specialty != null && specialty.storesFluid() || generator != null && generator.generatesFluid();
         if ((previousSpecialty != specialty && hasExperience()) ||
             (getFluidAmount() > 0 && (!nextTank || generatorChanged && getGenerator() != null && getGenerator().generatesFluid())) ||
             ((previousSpecialty != specialty || getProcessing() != processor) && !outputBuffer.isEmpty())) {
@@ -1285,7 +1302,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         int energyCapacity = energyUpgrade == null ? 0 : energyUpgrade.value();
         if ((specialty == PylonUpgrade.VOID && getEnergy() > 0) || getEnergy() > energyCapacity ||
             getStoredCount() > (specialty != null && specialty.isWorkshop() ?
-                1 : PylonUpgrade.itemCapacity(storage)) ||
+                1 : PylonUpgrade.itemCapacity(storage, contents.stackLimit())) ||
             (storage != upgrades.get(PylonUpgrade.Slot.STORAGE) &&
                 (getFluidAmount() > PylonUpgrade.storageCapacity(BASE_FLUID_CAPACITY_MB, storage) ||
                  xpFluidAmount() > PylonXpFluids.millibuckets(PylonUpgrade.storageCapacity(BASE_XP_CAPACITY, storage))))) {
@@ -1358,7 +1375,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     }
 
     private String upgradeRemovalBlocker(PylonUpgrade upgrade) {
-        if (upgrade == PylonUpgrade.FLUID_STORAGE && getFluidAmount() > 0) {
+        if (upgrade.storesFluid() && getFluidAmount() > 0) {
             return "tank_needs_empty";
         }
         if ((upgrade == PylonUpgrade.XP_TANK && hasExperience()) ||
@@ -1480,8 +1497,12 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         PylonUpgrade quantity = upgrades.get(PylonUpgrade.Slot.QUANTITY);
         int amount = quantity == null ? 1 : quantity.value();
         if (generator != null && !isVoid()) {
-            if (generator.generatesFluid()) generateFluid(generator.generatedFluid(), amount * 100);
-            else if (contents.add(new ItemStack(generator.generatedItem()), amount, getItemCapacity()) > 0) sync();
+            if (generator.generatesFluid()) {
+                generateFluid(generator.generatedFluid(), amount * 100);
+            } else {
+                ItemStack generated = new ItemStack(generator.generatedItem());
+                if (contents.add(generated, amount, getItemCapacity(generated)) > 0) sync();
+            }
         }
         if (specialty == PylonUpgrade.GRINDSTONE && !outputBuffer.isEmpty()) {
             flushGrindstoneBooks(server);
@@ -1505,6 +1526,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
                 case FLUID_STORAGE -> {
                     if (hasSuperUpgrade()) pumpFluids(server, amount);
                 }
+                case FLUID_PLACER, FLUID_COLLECTOR -> workWithFluid(server, specialty);
                 case MAGNET -> collectItems(server, amount);
                 case PLANTER -> plant(server, amount);
                 case PLACER -> {
@@ -1541,7 +1563,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
                 !PylonItemRules.exactlyEqual(original, returned.get(0));
             for (ItemStack remainder : returned) {
                 if (creative && PylonItemRules.exactlyEqual(original, remainder)) continue;
-                int kept = isRemoved() ? 0 : contents.add(remainder, remainder.getCount(), getItemCapacity());
+                int kept = isRemoved() ? 0 : contents.add(remainder, remainder.getCount(), getItemCapacity(remainder));
                 remainder.shrink(kept);
                 if (!remainder.isEmpty()) Block.popResource(server, worldPosition, remainder);
             }
@@ -1574,7 +1596,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     private void tickTransfers(ServerLevel server) {
         if (wires.isEmpty() && upgrades.values().stream().noneMatch(upgrade -> upgrade.transferType() != null)) return;
         PylonUpgrade capacity = upgrades.get(PylonUpgrade.Slot.STORAGE);
-        int tier = capacity == null ? 0 : capacity.tier();
+        int tier = capacity == null || capacity.isStorageDowngrade() ? 0 : capacity.tier();
         long[] budget = {
             getEnergyCapacity() / 10L,
             PylonUpgrade.itemTransfer(tier, server.getGameTime(), worldPosition.hashCode()),
@@ -1655,7 +1677,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
 
     private long moveItemsTo(PylonBlockEntityBase target, long limit) {
         if (!target.canStoreItem(getStoredItem())) return 0;
-        if (!target.isVoid()) return contents.moveTo(target.contents, limit, target.getItemCapacity());
+        if (!target.isVoid()) return contents.moveTo(target.contents, limit, target.itemCapacity(contents.stackLimit()));
         long removed = Math.min(limit, getAvailableItemCount());
         contents.remove(removed);
         return removed;
@@ -1754,16 +1776,16 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         if (hasSuperUpgrade() && server.hasChunkAt(sourcePos)) {
             ProcessingSource source = processingSource(server, sourcePos, workDirection);
             if (source != null) {
-                for (int slot = 0; slot < source.slots() && outputBuffer.isEmpty() && !isRemoved(); slot++) {
-                    processSlot(server, processor, tier, output, source, slot, sourcePos);
+                for (int slot = 0; slot < source.slots() && amount > 0 && (directOutput || outputBuffer.isEmpty()) && !isRemoved(); slot++) {
+                    amount -= processSlot(server, processor, tier, output, source, slot, sourcePos, amount);
                 }
             }
         }
 
         ItemStack input = getStoredItem();
-        if (!input.isEmpty() && !contents.isWorkshopOutput() && outputBuffer.isEmpty() && !isRemoved()) {
+        if (amount > 0 && !input.isEmpty() && !contents.isWorkshopOutput() && (directOutput || outputBuffer.isEmpty()) && !isRemoved()) {
             var recipe = processingRecipe(server, processor, input, tier);
-            for (int i = 0; i < amount && !recipe.isEmpty() && outputBuffer.isEmpty() && !isRemoved(); i++) {
+            for (int i = 0; i < amount && !recipe.isEmpty() && (directOutput || outputBuffer.isEmpty()) && !isRemoved(); i++) {
                 if (!processOne(server, output, recipe, hasSuperUpgrade() ? sourcePos : null, () ->
                     PylonItemRules.exactlyEqual(input, getStoredItem()) && !contents.extract(1).isEmpty())) break;
             }
@@ -1772,19 +1794,22 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
             !outputBuffer.isEmpty())) sync();
     }
 
-    private void processSlot(ServerLevel server, PylonUpgrade processor, int tier,
-                             BiFunction<ItemStack, Boolean, ItemStack> output, ProcessingSource source,
-                             int slot, BlockPos sourcePos) {
+    private int processSlot(ServerLevel server, PylonUpgrade processor, int tier,
+                            BiFunction<ItemStack, Boolean, ItemStack> output, ProcessingSource source,
+                            int slot, BlockPos sourcePos, int amount) {
         ItemStack input = source.extractOne(slot, true);
-        if (input.isEmpty() || !allowsItem(input)) return;
+        if (input.isEmpty() || !allowsItem(input)) return 0;
         var recipe = processingRecipe(server, processor, input, tier);
-        if (recipe.isEmpty()) return;
-        int count = Math.min(source.stackSize(slot), input.getMaxStackSize());
-        for (int i = 0; i < count && outputBuffer.isEmpty() && !isRemoved(); i++) {
+        if (recipe.isEmpty()) return 0;
+        int limit = Math.min(amount, Math.min(source.stackSize(slot), input.getMaxStackSize()));
+        int processed = 0;
+        while (processed < limit && (output == null || outputBuffer.isEmpty()) && !isRemoved()) {
             if (!processOne(server, output, recipe, sourcePos, () ->
                 PylonItemRules.exactlyEqual(input, source.extractOne(slot, true)) &&
                 !source.extractOne(slot, false).isEmpty())) break;
+            processed++;
         }
+        return processed;
     }
 
     private List<PylonPulverizing.Result> processingRecipe(ServerLevel server, PylonUpgrade processor,
@@ -1966,7 +1991,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
             }
             if (output == null) {
                 for (ItemStack drop : drops) {
-                    if (allowsItem(drop)) contents.insert(drop, getItemCapacity());
+                    if (allowsItem(drop)) contents.insert(drop, getItemCapacity(drop));
                     if (!drop.isEmpty()) Block.popResource(server, pos, drop);
                 }
                 sync();
@@ -1992,7 +2017,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
                 if (output != null) {
                     outputBuffer.add(stack);
                     drop.discard();
-                } else if (allowsItem(stack) && contents.insert(stack, getItemCapacity()) > 0) {
+                } else if (allowsItem(stack) && contents.insert(stack, getItemCapacity(stack)) > 0) {
                     harvested = true;
                     if (stack.isEmpty()) drop.discard();
                     else drop.setItem(stack);
@@ -2081,7 +2106,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         BlockPos target = workTarget();
         if (!server.hasChunkAt(target)) return;
         var result = breakAt(server, getAutomationPlayer(server, AUTOMATION_PROFILE), target);
-        if (result != null && !isRemoved() && collectBreakDrops(result.drops(), getItemCapacity())) sync();
+        if (result != null && !isRemoved() && collectBreakDrops(result.drops())) sync();
     }
 
     private PylonBreaker.Result breakAt(ServerLevel server, ServerPlayer automation, BlockPos target) {
@@ -2102,6 +2127,25 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
             sync();
         }
         return result;
+    }
+
+    private void workWithFluid(ServerLevel server, PylonUpgrade specialty) {
+        boolean placing = specialty == PylonUpgrade.FLUID_PLACER;
+        if (placing ? getFluidAmount() < 1000 : getFluidCapacity() - getFluidAmount() < 1000) return;
+        BlockPos target = workTarget();
+        if (server.isOutsideBuildHeight(target) || !server.hasChunkAt(target)) return;
+        BlockState state = server.getBlockState(target);
+        boolean hasSource = state.getFluidState().isSource();
+        if (placing ? hasSource : !hasSource) return;
+        ServerPlayer automation = getAutomationPlayer(server, AUTOMATION_PROFILE);
+        if (!mayWorkAt(server, automation, target)) return;
+        if (placing) placeStoredFluid(server, automation, target);
+        else collectFluidSource(server, automation, target, state);
+    }
+
+    protected static boolean placeFluidSource(ServerLevel server, ServerPlayer player, BlockPos pos, Fluid fluid) {
+        if (!(fluid.getBucket() instanceof BucketItem bucket)) return false;
+        return bucket.emptyContents(player, server, pos, null, new ItemStack(bucket));
     }
 
     private void pumpFluids(ServerLevel server, int amount) {
@@ -2175,10 +2219,11 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         }
     }
 
-    private boolean collectBreakDrops(List<ItemEntity> drops, long capacity) {
+    private boolean collectBreakDrops(List<ItemEntity> drops) {
         if (drops.isEmpty()) return false;
         ItemStack first = drops.get(0).getItem().copyWithCount(1);
         if (!canStoreItem(first)) return false;
+        long capacity = getItemCapacity(first);
         long previousCount = contents.count();
         for (ItemEntity drop : drops) {
             ItemStack stack = drop.getItem().copy();
@@ -2212,7 +2257,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
             boolean changed = remaining.getCount() != original.getCount() || !PylonItemRules.exactlyEqual(original, remaining);
             clicker.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
             if (isCreativeStorage() && !isRemoved() && PylonItemRules.exactlyEqual(original, remaining)) remaining = ItemStack.EMPTY;
-            int kept = isRemoved() ? 0 : contents.add(remaining, remaining.getCount(), getItemCapacity());
+            int kept = isRemoved() ? 0 : contents.add(remaining, remaining.getCount(), getItemCapacity(remaining));
             remaining.shrink(kept);
             if (!remaining.isEmpty()) Block.popResource(server, worldPosition, remaining);
             for (int slot = 0; slot < clicker.getInventory().getContainerSize(); slot++) {
