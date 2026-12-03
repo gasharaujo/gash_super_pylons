@@ -1598,7 +1598,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         PylonUpgrade capacity = upgrades.get(PylonUpgrade.Slot.STORAGE);
         int tier = capacity == null || capacity.isStorageDowngrade() ? 0 : capacity.tier();
         long[] budget = {
-            getEnergyCapacity() / 10L,
+            getEnergyCapacity(),
             PylonUpgrade.itemTransfer(tier, server.getGameTime(), worldPosition.hashCode()),
             PylonUpgrade.fluidTransfer(tier),
             getExperienceCapacity() / 10

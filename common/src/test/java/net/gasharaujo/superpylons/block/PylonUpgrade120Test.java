@@ -215,6 +215,36 @@ final class PylonUpgrade120Test {
         });
     }
 
+    @Test
+    void energyWireTransfersAtTheTierRateAndRespectsStorage(MinecraftServer server) {
+        server.executeBlocking(() -> {
+            var level = testLevel(server);
+            int[] capacities = {1_000_000, 10_000_000, 40_000_000, 100_000_000, 400_000_000, 2_000_000_000};
+            int[] rates = {10_000, 100_000, 400_000, 1_000_000, 4_000_000, 2_000_000_000};
+            for (int index = 0; index < rates.length; index++) {
+                var pos = new BlockPos(224 + index * 4, 128, 224);
+                String upgrade = "energy_upgrade_" + (index + 1);
+                var source = place(level, pos, false, upgrade);
+                var target = place(level, pos.east(2), false, upgrade);
+                int capacity = capacities[index];
+                int rate = rates[index];
+                assertEquals(capacity, source.getEnergyCapacity(), upgrade);
+                source.loadSpecialtyAmounts(0, capacity);
+                assertEquals(rate, source.energyLimit(false, Integer.MAX_VALUE), upgrade);
+                assertEquals(rate, target.energyLimit(true, Integer.MAX_VALUE), upgrade);
+                var wire = new PylonWire(PylonWire.Type.ENERGY, target.getBlockPos(), target.wireId());
+                source.loadDecorations("", "", wire.encode());
+
+                source.tick(level);
+
+                assertEquals(rate, target.getEnergy(), upgrade);
+                assertEquals(capacity - rate, source.getEnergy(), upgrade);
+                assertEquals(0, source.energyLimit(false, Integer.MAX_VALUE), upgrade);
+                assertEquals(0, target.energyLimit(true, Integer.MAX_VALUE), upgrade);
+            }
+        });
+    }
+
     @AfterAll
     static void closeTestWorld() {
         MinecraftServer server = EphemeralTestServerProvider.SERVER.get();
