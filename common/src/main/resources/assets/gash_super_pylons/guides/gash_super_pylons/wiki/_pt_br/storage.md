@@ -17,6 +17,8 @@ item_ids:
 
 Multiplica a capacidade de itens, fluidos e XP por 2, 4, 8, 16 ou 32. O nível VI libera capacidade ilimitada e transferências em massa. Também aumenta o poder inicial do Encantador com Super.
 
+Veja os [Downgrades de armazenamento](storage_downgrades.md) para limitar o estoque a uma pilha ou a um item.
+
 ## Receitas por nível
 
 <RecipeFor id="gash_super_pylons:storage_upgrade_1" />
