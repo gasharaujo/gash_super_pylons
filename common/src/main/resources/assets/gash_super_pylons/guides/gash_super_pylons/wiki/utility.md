@@ -22,6 +22,7 @@ navigation:
 ## Storage and control
 
 - **Fluid Storage** holds one fluid type and starts at 32 buckets. It accepts buckets and fluid automation. Empty it before removing the upgrade. Breaking the pylon discards the fluid.
+- [**Fluid Placer**](fluid_placer.md) places a fluid source and [**Fluid Collector**](fluid_collector.md) collects one on the working side.
 - **XP Tank** gathers orbs within two blocks, draws XP from players above and gives XP to players below. Starts at 32,000 XP points and uses Speed for the player transfer rate. An experience bottle adds 7 points and returns a glass bottle. A glass bottle does the reverse. It works with supported liquid XP from Just Dire Things, Ender IO and Mob Grinding Utils at 20 mB per point.
 - **Filter** opens with right-click and empty hands. The 27 slots support samples from the cursor or JEI, plus item tags selected with middle-click. Choose an allow or block list.
 - **Void** discards incoming items, fluids, energy and XP.

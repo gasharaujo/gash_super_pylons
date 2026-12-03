@@ -22,6 +22,7 @@ navigation:
 ## Armazenamento e controle
 
 - **Fluid Storage** guarda um tipo de fluido e começa com 32 baldes. Aceita baldes e automação de fluidos. Esvazie antes de retirar o upgrade. Quebrar o pylon descarta o fluido.
+- O [**Colocador de Fluidos**](fluid_placer.md) coloca uma fonte no lado de trabalho. O [**Coletor de Fluidos**](fluid_collector.md) recolhe uma fonte desse lado.
 - **XP Tank** coleta orbes a até dois blocos, puxa XP de jogadores acima e entrega XP a jogadores abaixo. Começa com 32.000 pontos e usa Velocidade para a taxa entre jogadores. Um frasco de experiência rende 7 pontos e devolve um frasco de vidro. Um frasco vazio faz o inverso. Integra-se ao XP líquido de Just Dire Things, Ender IO e Mob Grinding Utils a 20 mB por ponto.
 - **Filter** abre com botão direito e mãos vazias. Os 27 slots aceitam amostras do cursor ou do JEI. Use o botão do meio para escolher uma tag. Alterne entre a lista de permissão e a de bloqueio.
 - **Void** descarta itens, fluidos, energia e XP que entrarem.

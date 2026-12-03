@@ -245,6 +245,15 @@ final class PylonUpgrade120Test {
         });
     }
 
+    @Test
+    void fluidWorldActionsAreUtilitiesWithTanks() {
+        assertEquals("type", PylonUpgrade.FLUID_STORAGE.category());
+        assertEquals("utility", PylonUpgrade.FLUID_PLACER.category());
+        assertEquals("utility", PylonUpgrade.FLUID_COLLECTOR.category());
+        assertTrue(PylonUpgrade.FLUID_PLACER.storesFluid());
+        assertTrue(PylonUpgrade.FLUID_COLLECTOR.storesFluid());
+    }
+
     @AfterAll
     static void closeTestWorld() {
         MinecraftServer server = EphemeralTestServerProvider.SERVER.get();

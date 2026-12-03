@@ -149,7 +149,7 @@ public enum PylonUpgrade {
             case GENERATOR -> "generator";
             case REDSTONE, REDSTONE_LEVEL, FILTER, ITEM_TRANSFER, FLUID_TRANSFER, ENERGY_TRANSFER, XP_TRANSFER, CHUNK_LOADER, SUPER, CREATIVE -> "utility";
             case SPECIALTY -> {
-                if (storesFluid() || this == XP_TANK) yield "type";
+                if (this == FLUID_STORAGE || this == XP_TANK) yield "type";
                 yield "utility";
             }
         };

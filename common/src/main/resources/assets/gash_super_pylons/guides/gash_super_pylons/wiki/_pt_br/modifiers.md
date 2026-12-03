@@ -12,6 +12,7 @@ navigation:
 - **Quantidade (Quantity)** define quantas unidades entram em cada operação. Algumas máquinas usam o próprio tier, como o mínimo de encantamentos no [Encantador](enchanter.md) com Super e o número de alvos no Super Harvester.
 - **Alcance (Range)** amplia a área horizontal e vertical. No Dropper, cada tier soma um bloco à distância. No Chunk Loader, define o raio em chunks.
 - **Capacidade (Capacity)** aumenta o estoque de itens, fluidos e XP. O tier VI ativa [transferências bulk](automation.md). Capacidade também aumenta o poder base do [Encantador](enchanter.md).
+- [**Downgrades de armazenamento**](storage_downgrades.md) limitam o estoque a uma pilha ou a um item.
 - **Energia (Energy)** adiciona armazenamento de Forge Energy a qualquer pylon. Puxa do lado oposto ao de trabalho, carrega um item compatível no pedestal e envia FE para o lado de trabalho.
 
 | Tier | Velocidade (ticks) | Quantidade | Alcance | Capacidade |
