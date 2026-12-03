@@ -172,11 +172,11 @@ public enum PylonUpgrade {
 
     public int energyTransfer() {
         return switch (this) {
-            case ENERGY_1 -> 1_000;
-            case ENERGY_2 -> 10_000;
-            case ENERGY_3 -> 40_000;
-            case ENERGY_4 -> 100_000;
-            case ENERGY_5 -> 400_000;
+            case ENERGY_1 -> 10_000;
+            case ENERGY_2 -> 100_000;
+            case ENERGY_3 -> 400_000;
+            case ENERGY_4 -> 1_000_000;
+            case ENERGY_5 -> 4_000_000;
             case ENERGY_6 -> Integer.MAX_VALUE;
             default -> 0;
         };
