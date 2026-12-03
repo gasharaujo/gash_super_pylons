@@ -42,6 +42,7 @@ public final class PylonContents {
 
     public long count() { return count; }
     public ItemStack displayItem() { return item.copy(); }
+    int stackLimit() { return item.isEmpty() ? 64 : item.getMaxStackSize(); }
 
     public int insert(ItemStack input) {
         return insert(input, CAPACITY);

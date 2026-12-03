@@ -29,7 +29,8 @@ final class PylonUpgradeStamps {
                 stamps.add(new Stamp<>(lookup.apply(furnace.is(Items.BLAST_FURNACE)
                     ? "minecraft:block/blast_furnace_front" : "minecraft:block/smoker_front"), null));
             }
-            if (upgrade == PylonUpgrade.REDSTONE || upgrade == PylonUpgrade.REDSTONE_LEVEL || upgrade == PylonUpgrade.GRINDSTONE) {
+            if (upgrade.isStorageDowngrade() || upgrade == PylonUpgrade.REDSTONE ||
+                upgrade == PylonUpgrade.REDSTONE_LEVEL || upgrade == PylonUpgrade.GRINDSTONE) {
                 stamps.add(new Stamp<>(null, model.apply(upgrade)));
                 continue;
             }

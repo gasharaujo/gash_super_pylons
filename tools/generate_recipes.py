@@ -1,4 +1,4 @@
-"""Generate the checked-in crafting recipes for the three supported loaders."""
+"""Generate the checked-in crafting recipes for the four supported targets."""
 
 import json
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MOD = "gash_super_pylons"
 BASE = f"{MOD}:upgrade_base"
-MODULES = ("forge-1.20.1", "neoforge-1.21.1", "neoforge-26.1.2")
+MODULES = ("forge-1.20.1", "neoforge-1.21.1", "neoforge-26.1.2", "neoforge-26.3")
 
 
 def vanilla(item):
@@ -53,6 +53,14 @@ def recipes():
         "upgrade_base": shaped([" C ", "CCC", " C "], {"C": vanilla("cobblestone")}, "upgrade_base"),
     }
     result.update(tier_recipes())
+    result["storage_downgrade_1"] = shapeless([BASE, vanilla("flint")], "storage_downgrade_1")
+    result["storage_downgrade_2"] = shapeless([f"{MOD}:storage_downgrade_1", vanilla("flint")], "storage_downgrade_2")
+    result["fluid_placer_upgrade"] = shapeless(
+        [f"{MOD}:fluid_storage_upgrade", f"{MOD}:insert_fluid_upgrade"], "fluid_placer_upgrade"
+    )
+    result["fluid_collector_upgrade"] = shapeless(
+        [f"{MOD}:fluid_storage_upgrade", f"{MOD}:extract_fluid_upgrade"], "fluid_collector_upgrade"
+    )
 
     generator_pattern = ["LMW", "MNM", "WML"]
     buckets = {"W": vanilla("water_bucket"), "L": vanilla("lava_bucket")}
@@ -135,7 +143,7 @@ def recipes():
 
 
 def encode(recipe, module):
-    modern = module == "neoforge-26.1.2"
+    modern = module.startswith("neoforge-26.")
     forge = module == "forge-1.20.1"
     shaped_recipe = "pattern" in recipe
     data = {

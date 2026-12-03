@@ -49,11 +49,21 @@ def write_upgrade_icons(assets):
         "textures": {"particle": base, "layer0": base},
         "elements": [plate, icon_layer("layer1", 0.625, (2.5, 2.5, 13.5, 13.5))],
     })
-    for name, symbol in (("redstone_upgrade", "redstone"), ("redstone_level_upgrade", "comparator")):
+    for name, symbol in (("redstone_upgrade", "redstone"), ("redstone_level_upgrade", "comparator"),
+                         ("storage_downgrade_1", "flint")):
         write_json(assets / f"models/item/{name}.json", {
             "parent": parent,
             "textures": {"layer1": f"minecraft:item/{symbol}"},
         })
+    write_json(assets / "models/item/storage_downgrade_2.json", {
+        "parent": parent,
+        "textures": {"layer1": "minecraft:item/flint"},
+        "elements": [
+            plate,
+            icon_layer("layer1", 0.625, (2, 7, 9, 14)),
+            icon_layer("layer1", 0.625, (7, 2, 14, 9)),
+        ],
+    })
     write_json(assets / "models/item/grindstone_upgrade.json", {
         "parent": parent,
         "textures": {
@@ -164,7 +174,8 @@ def main():
         }
         write_json(resources / f"assets/{MOD}/models/item/pylon_hub.json", hub_item)
         if modern:
-            for item in ("pylon_hub", "grindstone_upgrade", "redstone_upgrade", "redstone_level_upgrade"):
+            for item in ("pylon_hub", "grindstone_upgrade", "redstone_upgrade", "redstone_level_upgrade",
+                         "storage_downgrade_1", "storage_downgrade_2", "fluid_placer_upgrade", "fluid_collector_upgrade"):
                 write_json(resources / f"assets/{MOD}/items/{item}.json", {
                     "model": {"type": "minecraft:model", "model": f"{MOD}:item/{item}"},
                 })

@@ -167,7 +167,8 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
             ItemStack stack = ItemStack.of(harvest.getCompound(i));
             if (!stack.isEmpty()) outputBuffer.add(stack);
         }
-        contents.restore(ItemStack.of(tag.getCompound("stored_item")), tag.getLong("stored_count"), getItemCapacity());
+        ItemStack stored = ItemStack.of(tag.getCompound("stored_item"));
+        contents.restore(stored, tag.getLong("stored_count"), getItemCapacity(stored));
         loadWorkshopStatus(tag.getString("workshop_status"), tag.getLong("workshop_cost"));
         FluidStack resource = FluidStack.loadFluidStackFromNBT(tag.getCompound("fluid_template"));
         tank.restore(new PylonTank.State<>(resource.isEmpty() || !canFillFluid(resource.getFluid()) ? null : resource,
@@ -313,6 +314,14 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
 
     @Override
     protected int minimumY(ServerLevel server) { return server.getMinBuildHeight(); }
+
+    @Override
+    protected void placeStoredFluid(ServerLevel server, ServerPlayer player, BlockPos pos) {
+        if (placeFluidSource(server, player, pos, tank.resource().getFluid())) {
+            tank.extract(1000, false);
+            sync();
+        }
+    }
 
     @Override
     protected boolean collectFluidSource(ServerLevel server, ServerPlayer player, BlockPos pos, BlockState state) {

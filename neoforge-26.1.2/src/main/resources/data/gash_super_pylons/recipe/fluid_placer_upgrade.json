@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "gash_super_pylons:fluid_storage_upgrade",
+    "gash_super_pylons:insert_fluid_upgrade"
+  ],
+  "result": {
+    "id": "gash_super_pylons:fluid_placer_upgrade",
+    "count": 1
+  }
+}

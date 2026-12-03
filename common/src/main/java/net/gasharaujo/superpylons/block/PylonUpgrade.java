@@ -16,6 +16,8 @@ public enum PylonUpgrade {
     STORAGE_4("storage_upgrade_4", Slot.STORAGE, 4, 16, null, null),
     STORAGE_5("storage_upgrade_5", Slot.STORAGE, 5, 32, null, null),
     STORAGE_6("storage_upgrade_6", Slot.STORAGE, 6, 0, null, null),
+    STORAGE_DOWNGRADE_1("storage_downgrade_1", Slot.STORAGE, 1, 0, null, null),
+    STORAGE_DOWNGRADE_2("storage_downgrade_2", Slot.STORAGE, 2, 0, null, null),
     SPEED_1("speed_upgrade_1", Slot.SPEED, 1, 40, null, null),
     SPEED_2("speed_upgrade_2", Slot.SPEED, 2, 30, null, null),
     SPEED_3("speed_upgrade_3", Slot.SPEED, 3, 20, null, null),
@@ -41,6 +43,8 @@ public enum PylonUpgrade {
     NETHERRACK_GENERATOR("netherrack_generator_upgrade", Slot.GENERATOR, 1, 0, () -> Items.NETHERRACK, null),
     SAND_GENERATOR("sand_generator_upgrade", Slot.GENERATOR, 1, 0, () -> Items.SAND, null),
     FLUID_STORAGE("fluid_storage_upgrade", Slot.SPECIALTY, 1, 0, null, null),
+    FLUID_PLACER("fluid_placer_upgrade", Slot.SPECIALTY, 1, 0, null, null),
+    FLUID_COLLECTOR("fluid_collector_upgrade", Slot.SPECIALTY, 1, 0, null, null),
     WATER_GENERATOR("water_generator_upgrade", Slot.GENERATOR, 1, 0, null, () -> Fluids.WATER),
     LAVA_GENERATOR("lava_generator_upgrade", Slot.GENERATOR, 1, 0, null, () -> Fluids.LAVA),
     ANVIL("anvil_upgrade", Slot.SPECIALTY, 1, 0, null, null),
@@ -145,7 +149,7 @@ public enum PylonUpgrade {
             case GENERATOR -> "generator";
             case REDSTONE, REDSTONE_LEVEL, FILTER, ITEM_TRANSFER, FLUID_TRANSFER, ENERGY_TRANSFER, XP_TRANSFER, CHUNK_LOADER, SUPER, CREATIVE -> "utility";
             case SPECIALTY -> {
-                if (this == FLUID_STORAGE || this == XP_TANK) yield "type";
+                if (storesFluid() || this == XP_TANK) yield "type";
                 yield "utility";
             }
         };
@@ -154,9 +158,11 @@ public enum PylonUpgrade {
     public Fluid generatedFluid() { return fluid == null ? Fluids.EMPTY : fluid.get(); }
     public boolean generatesFluid() { return fluid != null; }
     public boolean isGenerator() { return item != null || fluid != null; }
-    public boolean isTank() { return this == FLUID_STORAGE || generatesFluid(); }
+    public boolean storesFluid() { return this == FLUID_STORAGE || this == FLUID_PLACER || this == FLUID_COLLECTOR; }
+    public boolean isTank() { return storesFluid() || generatesFluid(); }
+    public boolean isStorageDowngrade() { return this == STORAGE_DOWNGRADE_1 || this == STORAGE_DOWNGRADE_2; }
     public boolean locksItems() {
-        return this == FLUID_STORAGE || this == XP_TANK ||
+        return storesFluid() || this == XP_TANK ||
             this == FERTILIZER || this == HARVESTER || this == VOID;
     }
 
@@ -212,11 +218,17 @@ public enum PylonUpgrade {
     }
 
     public static long itemCapacity(PylonUpgrade storage) {
+        return itemCapacity(storage, 64);
+    }
+
+    static long itemCapacity(PylonUpgrade storage, int stackSize) {
+        if (storage == STORAGE_DOWNGRADE_1) return stackSize;
+        if (storage == STORAGE_DOWNGRADE_2) return 1;
         return storageCapacity(PylonContents.CAPACITY, storage);
     }
 
     static long storageCapacity(int baseCapacity, PylonUpgrade storage) {
         if (storage == STORAGE_6) return Long.MAX_VALUE;
-        return (long) baseCapacity * (storage == null ? 1 : storage.value);
+        return (long) baseCapacity * (storage == null || storage.isStorageDowngrade() ? 1 : storage.value);
     }
 }
