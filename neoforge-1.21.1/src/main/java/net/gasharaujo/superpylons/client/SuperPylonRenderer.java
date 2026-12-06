@@ -5,6 +5,7 @@ import net.gasharaujo.superpylons.SuperPylonsMod;
 import net.gasharaujo.superpylons.block.PylonUpgrade;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.gasharaujo.superpylons.block.SuperPylonBlockEntity;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.Direction;
 import net.minecraft.client.renderer.RenderType;
@@ -28,7 +29,7 @@ public final class SuperPylonRenderer implements BlockEntityRenderer<SuperPylonB
     public void render(SuperPylonBlockEntity entity, float partialTick, PoseStack pose,
                        MultiBufferSource buffers, int light, int overlay) {
         if (entity.getLevel() != null) {
-            float ticks = PylonAnimation.ticks(entity.getLevel().getGameTime(), partialTick);
+            float ticks = PylonAnimation.ticks(Util.getMillis());
             PylonDecorationRenderer.render(entity, ticks, pose, buffers, light, overlay);
             renderStamps(entity, pose, buffers, light, overlay);
             if (entity.hasSuperUpgrade()) renderStars(entity, ticks, pose, buffers, overlay);

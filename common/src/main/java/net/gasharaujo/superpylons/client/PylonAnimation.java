@@ -14,12 +14,9 @@ public final class PylonAnimation {
 
     private PylonAnimation() {}
 
-    public static float ticks(long gameTime, float partialTick) {
-        return (gameTime % (long) ROTATION_TICKS) + partialTick;
-    }
-
-    public static float itemTicks(long milliseconds) {
-        return (milliseconds % 8000L) / 50.0F;
+    public static float ticks(long milliseconds) {
+        long rotationMillis = (long) ROTATION_TICKS * 50;
+        return Math.floorMod(milliseconds, rotationMillis) / 50.0F;
     }
 
     public static void apply(PoseStack pose, float ticks) {

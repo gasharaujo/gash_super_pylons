@@ -136,6 +136,10 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
             for (ItemStack stack : outputBuffer) harvest.add(stack.save(registries));
             tag.put("harvest", harvest);
         }
+        if (bulkProcessingOutput.count() > 0) {
+            tag.put("processing_output_item", bulkProcessingOutput.displayItem().save(registries));
+            tag.putLong("processing_output_count", bulkProcessingOutput.count());
+        }
         tag.putLong("stored_count", getStoredCount());
         tag.putLong("fluid_amount", tank.amount());
         if (getStoredCount() > 0) tag.put("stored_item", getStoredItem().save(registries));
@@ -181,6 +185,8 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
         }
         ItemStack stored = ItemStack.parseOptional(registries, tag.getCompound("stored_item"));
         contents.restore(stored, tag.getLong("stored_count"), getItemCapacity(stored));
+        bulkProcessingOutput.restore(ItemStack.parseOptional(registries, tag.getCompound("processing_output_item")),
+            tag.getLong("processing_output_count"), Long.MAX_VALUE);
         loadWorkshopStatus(tag.getString("workshop_status"), tag.getLong("workshop_cost"));
         FluidStack resource = FluidStack.parseOptional(registries, tag.getCompound("fluid_template"));
         tank.restore(new PylonTank.State<>(resource.isEmpty() || !canFillFluid(resource.getFluid()) ? null : resource,
@@ -276,8 +282,9 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
             @Override public int slots() { return handler.getSlots(); }
             @Override public ItemStack itemInSlot(int slot) { return handler.getStackInSlot(slot); }
             @Override public long stackSize(int slot) { return handler.getStackInSlot(slot).getCount(); }
-            @Override public ItemStack extractOne(int slot, boolean simulate) {
-                return handler.extractItem(slot, 1, simulate);
+            @Override public ItemStack extract(int slot, int amount, boolean simulate) {
+                ItemStack bulk = PylonBulkStorage.extract(server.getBlockEntity(pos), handler, slot, amount, simulate);
+                return bulk == null ? handler.extractItem(slot, amount, simulate) : bulk;
             }
         };
     }
@@ -595,7 +602,7 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
     }
 
     private final class ItemPort implements IItemHandler {
-        @Override public int getSlots() { return 1 + (exposesProcessingOutput() ? outputBuffer.size() : 0); }
+        @Override public int getSlots() { return 1 + (exposesProcessingOutput() ? processingOutputSlots() : 0); }
         @Override public ItemStack getStackInSlot(int slot) {
             if (slot > 0) return exposesProcessingOutput() ? bufferedOutput(slot - 1).copy() : ItemStack.EMPTY;
             return slot == 0 && canExtractItems() ?

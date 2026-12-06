@@ -12,6 +12,7 @@ import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntBinaryOperator;
+import java.util.function.IntUnaryOperator;
 import java.util.stream.Collectors;
 import net.gasharaujo.superpylons.SuperPylonsMod;
 import net.gasharaujo.superpylons.compat.PylonAgriCraft;
@@ -72,6 +73,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     protected final PylonContents contents = new PylonContents(this::isCreativeStorage, this::getItemCapacity);
     protected final PylonEnergy energy = new PylonEnergy(this::isCreativeStorage);
     protected final List<ItemStack> outputBuffer = new ArrayList<>();
+    protected final PylonContents bulkProcessingOutput = new PylonContents();
     protected final SimpleContainer filter = new SimpleContainer(FILTER_SIZE);
     private final String[] filterTags = new String[FILTER_SIZE];
     protected boolean allowList;
@@ -951,7 +953,8 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     protected abstract BiFunction<ItemStack, Boolean, ItemStack> inventoryOutput(ServerLevel server, BlockPos target);
     protected interface ProcessingSource {
         int slots();
-        ItemStack extractOne(int slot, boolean simulate);
+        ItemStack extract(int slot, int amount, boolean simulate);
+        default ItemStack extractOne(int slot, boolean simulate) { return extract(slot, 1, simulate); }
         ItemStack itemInSlot(int slot);
         long stackSize(int slot);
     }
@@ -1300,7 +1303,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         boolean nextTank = specialty != null && specialty.storesFluid() || generator != null && generator.generatesFluid();
         if ((previousSpecialty != specialty && hasExperience()) ||
             (getFluidAmount() > 0 && (!nextTank || generatorChanged && getGenerator() != null && getGenerator().generatesFluid())) ||
-            ((previousSpecialty != specialty || getProcessing() != processor) && !outputBuffer.isEmpty())) {
+            ((previousSpecialty != specialty || getProcessing() != processor) && hasPendingOutput())) {
             warn(player, "specialty_needs_empty");
             return;
         }
@@ -1387,7 +1390,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
             (upgrade.isEnergy() && getEnergy() > 0) ||
             ((upgrade == PylonUpgrade.HARVESTER || upgrade == PylonUpgrade.BREAK || upgrade == PylonUpgrade.GRINDSTONE ||
                 upgrade.slot() == PylonUpgrade.Slot.PROCESSING) &&
-                !outputBuffer.isEmpty())) {
+                hasPendingOutput())) {
             return "specialty_needs_empty";
         }
         if (upgrade.slot() == PylonUpgrade.Slot.STORAGE &&
@@ -1758,11 +1761,26 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
 
     protected boolean exposesProcessingOutput() { return false; }
 
+    private boolean hasPendingOutput() {
+        return !outputBuffer.isEmpty() || bulkProcessingOutput.count() > 0;
+    }
+
+    protected int processingOutputSlots() {
+        return outputBuffer.size() + (bulkProcessingOutput.count() > 0 ? 1 : 0);
+    }
+
     protected ItemStack bufferedOutput(int index) {
+        if (index == outputBuffer.size() && bulkProcessingOutput.count() > 0) {
+            return bulkProcessingOutput.displayItem().copyWithCount((int) Math.min(Integer.MAX_VALUE, bulkProcessingOutput.count()));
+        }
         return index >= 0 && index < outputBuffer.size() ? outputBuffer.get(index) : ItemStack.EMPTY;
     }
 
     protected void removeBufferedOutput(int index, int amount) {
+        if (index == outputBuffer.size()) {
+            bulkProcessingOutput.remove(amount);
+            return;
+        }
         ItemStack stack = outputBuffer.get(index);
         if (amount == stack.getCount()) outputBuffer.remove(index);
         else outputBuffer.set(index, stack.copyWithCount(stack.getCount() - amount));
@@ -1824,8 +1842,11 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         boolean directOutput = exposesProcessingOutput();
         var output = directOutput ? null : workOutput(server);
         if (!directOutput && output == null) return;
-        if (output != null) flushOutput(output);
-        if (!outputBuffer.isEmpty()) return;
+        if (output != null) {
+            flushOutput(output);
+            flushBulkProcessingOutput(output);
+        }
+        if (hasPendingOutput()) return;
 
         long previousFuel = smeltFuel;
         long previousCount = getStoredCount();
@@ -1851,15 +1872,16 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
             if (!recipe.isEmpty()) {
                 run.startWork();
                 long available = instant && !isCreativeStorage() ? getStoredCount() : amount;
-                for (long i = 0; i < available && canContinueProcessing(directOutput, run); i++) {
-                    if (!processOne(server, output, recipe, hasSuper ? sourcePos : null, () ->
-                        PylonItemRules.exactlyEqual(input, getStoredItem()) && !contents.extract(1).isEmpty())) break;
-                    run.remaining--;
-                }
+                processStack(server, output, recipe, hasSuper ? sourcePos : null, run, input, available, requested -> {
+                    if (!PylonItemRules.exactlyEqual(input, getStoredItem())) return 0;
+                    int extracted = (int) Math.min(requested, getAvailableItemCount());
+                    contents.remove(extracted);
+                    return extracted;
+                });
             }
         }
         if (!isRemoved() && (previousFuel != smeltFuel || previousCount != getStoredCount() ||
-            !outputBuffer.isEmpty())) sync();
+            hasPendingOutput())) sync();
         if (instant && !run.foundWork && run.hasTime() && !isRemoved()) {
             // Item capabilities have no portable change event. Compare the idle snapshot on the next tick.
             List<ProcessingInput> slots = new ArrayList<>();
@@ -1875,7 +1897,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     }
 
     private boolean canContinueProcessing(boolean directOutput, ProcessingRun run) {
-        return run.remaining > 0 && !isRemoved() && (directOutput || outputBuffer.isEmpty()) && run.hasTime();
+        return run.remaining > 0 && !isRemoved() && (directOutput || !hasPendingOutput()) && run.hasTime();
     }
 
     private void processSlot(ServerLevel server, PylonUpgrade processor, int tier,
@@ -1897,11 +1919,93 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         if (!run.instant || auxiliary != null && auxiliary.isCreativeStorage()) {
             available = Math.min(available, input.getMaxStackSize());
         }
-        for (long i = 0; i < available && canContinueProcessing(output == null, run); i++) {
-            if (!processOne(server, output, recipe, sourcePos, () ->
-                PylonItemRules.exactlyEqual(input, source.extractOne(slot, true)) &&
-                !source.extractOne(slot, false).isEmpty())) break;
-            run.remaining--;
+        processStack(server, output, recipe, sourcePos, run, input, available, requested -> {
+            if (run.instant && auxiliary != null && slot == 0) {
+                if (!PylonItemRules.exactlyEqual(input, source.extractOne(slot, true))) return 0;
+                return (int) auxiliary.extractItemAmount(input, requested, false);
+            }
+            ItemStack offered = source.extract(slot, requested, true);
+            if (!PylonItemRules.exactlyEqual(input, offered)) return 0;
+            return source.extract(slot, offered.getCount(), false).getCount();
+        });
+    }
+
+    private void processStack(ServerLevel server, BiFunction<ItemStack, Boolean, ItemStack> output,
+                              List<PylonPulverizing.Result> recipe, BlockPos inputInventory, ProcessingRun run,
+                              ItemStack input, long available, IntUnaryOperator takeInput) {
+        ItemStack product = recipe.get(0).stack();
+        boolean batch = run.instant && recipe.size() == 1 && recipe.get(0).chance() == 100 &&
+            product.getCount() <= product.getMaxStackSize();
+        while (available > 0 && canContinueProcessing(output == null, run)) {
+            int processed = 0;
+            if (batch && available > 1) {
+                // The direct SCC job buffer speaks in normal stacks. Other destinations can accept bulk amounts.
+                long requested = output == null ? Math.min(available, input.getMaxStackSize()) : available;
+                processed = processBatch(server, output, product, inputInventory, requested, takeInput);
+            }
+            if (processed == 0) {
+                if (!processOne(server, output, recipe, inputInventory, () -> takeInput.applyAsInt(1) == 1)) break;
+                processed = 1;
+            }
+            available -= processed;
+            run.remaining -= processed;
+        }
+    }
+
+    private int processBatch(ServerLevel server, BiFunction<ItemStack, Boolean, ItemStack> output,
+                             ItemStack product, BlockPos inputInventory, long available, IntUnaryOperator takeInput) {
+        int yield = product.getCount();
+        var power = processingPower(server);
+        if (power == null) refillProcessingFuel(server, inputInventory);
+        long fuelUses = power == null ? smeltFuel / FURNACE_TICKS_PER_ITEM :
+            power.getAvailableEnergy() / SMELT_ENERGY_COST;
+        int requested = (int) Math.min(Math.min(available, fuelUses), Integer.MAX_VALUE / yield);
+        if (requested == 0) return 0;
+        if (output != null) {
+            int offered = requested * yield;
+            int accepted = offered - insertProcessingOutput(output, product, offered, true).getCount();
+            requested = accepted / yield;
+            if (requested == 0) return 0;
+        }
+
+        int processed = takeInput.applyAsInt(requested);
+        if (processed == 0) return 0;
+        if (power == null) {
+            smeltFuel -= (long) processed * FURNACE_TICKS_PER_ITEM;
+        } else {
+            power.energy.transfer(false, processed * SMELT_ENERGY_COST, server.getGameTime());
+            power.energyChanged();
+        }
+        if (output == null) {
+            bufferProcessingOutput(product.copyWithCount(processed * yield));
+        } else {
+            ItemStack remainder = insertProcessingOutput(output, product, processed * yield, false);
+            if (!remainder.isEmpty()) bulkProcessingOutput.add(remainder, remainder.getCount(), Long.MAX_VALUE);
+        }
+        setChanged();
+        return processed;
+    }
+
+    private static ItemStack insertProcessingOutput(BiFunction<ItemStack, Boolean, ItemStack> output,
+                                                    ItemStack product, int count, boolean simulate) {
+        ItemStack offered = product.copyWithCount(count);
+        ItemStack remainder = output.apply(offered, simulate);
+        if (remainder.getCount() != count || count <= product.getMaxStackSize()) return remainder;
+        // Some item capabilities only accept a normal stack even when they have space.
+        int regular = product.getMaxStackSize();
+        int accepted = regular - output.apply(product.copyWithCount(regular), simulate).getCount();
+        return product.copyWithCount(count - accepted);
+    }
+
+    private void flushBulkProcessingOutput(BiFunction<ItemStack, Boolean, ItemStack> output) {
+        long pending = bulkProcessingOutput.count();
+        if (pending == 0) return;
+        ItemStack item = bulkProcessingOutput.displayItem();
+        int offered = (int) Math.min(Integer.MAX_VALUE, pending);
+        int accepted = offered - insertProcessingOutput(output, item, offered, false).getCount();
+        if (accepted > 0) {
+            bulkProcessingOutput.remove(accepted);
+            setChanged();
         }
     }
 
@@ -1919,14 +2023,19 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
             !consumeProcessingFuel(server, inputInventory, takeInput)) return false;
         for (PylonPulverizing.Result result : recipe) {
             if (result.chance() < 100 && server.getRandom().nextInt(100) >= result.chance()) continue;
-            ItemStack stack = result.stack();
-            for (int count = stack.getCount(); count > 0; count -= stack.getMaxStackSize()) {
-                outputBuffer.add(stack.copyWithCount(Math.min(count, stack.getMaxStackSize())));
-            }
+            bufferProcessingOutput(result.stack());
         }
         if (output != null) flushOutput(output);
         setChanged();
         return true;
+    }
+
+    private void bufferProcessingOutput(ItemStack stack) {
+        if (stack.isEmpty()) return;
+        int max = stack.getMaxStackSize();
+        for (int count = stack.getCount(); count > 0; count -= max) {
+            outputBuffer.add(stack.copyWithCount(Math.min(count, max)));
+        }
     }
 
     private boolean consumeProcessingFuel(ServerLevel server, BlockPos inputInventory, BooleanSupplier takeInput) {
@@ -1937,20 +2046,23 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
             power.energyChanged();
             return true;
         }
-        if (smeltFuel < FURNACE_TICKS_PER_ITEM) {
-            for (Direction direction : Direction.Plane.HORIZONTAL) {
-                BlockPos source = worldPosition.relative(direction);
-                if (source.equals(inputInventory) || !server.hasChunkAt(source)) continue;
-                int taken = takeSmeltingFuel(server, source, direction.getOpposite());
-                if (taken <= 0) continue;
-                smeltFuel += taken;
-                setChanged();
-                if (smeltFuel >= FURNACE_TICKS_PER_ITEM) break;
-            }
-        }
+        refillProcessingFuel(server, inputInventory);
         if (smeltFuel < FURNACE_TICKS_PER_ITEM || !takeInput.getAsBoolean()) return false;
         smeltFuel -= FURNACE_TICKS_PER_ITEM;
         return true;
+    }
+
+    private void refillProcessingFuel(ServerLevel server, BlockPos inputInventory) {
+        if (smeltFuel >= FURNACE_TICKS_PER_ITEM) return;
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            BlockPos source = worldPosition.relative(direction);
+            if (source.equals(inputInventory) || !server.hasChunkAt(source)) continue;
+            int taken = takeSmeltingFuel(server, source, direction.getOpposite());
+            if (taken <= 0) continue;
+            smeltFuel += taken;
+            setChanged();
+            if (smeltFuel >= FURNACE_TICKS_PER_ITEM) return;
+        }
     }
 
     private PylonBlockEntityBase processingPower(ServerLevel server) {
@@ -2374,7 +2486,8 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     }
 
     public boolean hasPackedDrop() {
-        return isCreativeStorage() || packedDrop || hasExperience() || energy.amount() > 0 || smeltFuel > 0 || (getStoredCount() > 0 &&
+        return isCreativeStorage() || packedDrop || hasExperience() || energy.amount() > 0 || smeltFuel > 0 ||
+            bulkProcessingOutput.count() > 0 || (getStoredCount() > 0 &&
             getStoredCount() > (long) MAX_LOOSE_STACKS * getStoredItem().getMaxStackSize());
     }
 

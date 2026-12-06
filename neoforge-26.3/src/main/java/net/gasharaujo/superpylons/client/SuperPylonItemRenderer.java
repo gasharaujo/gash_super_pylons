@@ -32,7 +32,7 @@ public final class SuperPylonItemRenderer implements SpecialModelRenderer<Float>
 
     @Override
     public Float extractArgument(ItemStack stack) {
-        return PylonAnimation.itemTicks(Util.getMillis());
+        return PylonAnimation.ticks(Util.getMillis());
     }
 
     @Override

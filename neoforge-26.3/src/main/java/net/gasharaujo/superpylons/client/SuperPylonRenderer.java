@@ -7,6 +7,7 @@ import net.gasharaujo.superpylons.block.PylonUpgrade;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.gasharaujo.superpylons.block.PylonWire;
 import net.gasharaujo.superpylons.block.SuperPylonBlockEntity;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.Direction;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
@@ -60,7 +61,7 @@ public final class SuperPylonRenderer implements BlockEntityRenderer<SuperPylonB
                                    ModelFeatureRenderer.@Nullable CrumblingOverlay breaking) {
         BlockEntityRenderer.super.extractRenderState(entity, state, partialTick, camera, breaking);
         state.ticks = entity.getLevel() == null ? 0 :
-            PylonAnimation.ticks(entity.getLevel().getGameTime(), partialTick);
+            PylonAnimation.ticks(Util.getMillis());
         state.hub = entity.isHub();
         var resolver = Minecraft.getInstance().getItemModelResolver();
         if (state.hub) {

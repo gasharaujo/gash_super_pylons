@@ -140,6 +140,10 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
         }
         if (getEnergy() > 0) output.putInt("energy", getEnergy());
         if (!outputBuffer.isEmpty()) output.store("harvest", ItemStack.CODEC.listOf(), outputBuffer);
+        if (bulkProcessingOutput.count() > 0) {
+            output.store("processing_output_item", ItemStack.CODEC, bulkProcessingOutput.displayItem());
+            output.putLong("processing_output_count", bulkProcessingOutput.count());
+        }
         output.putLong("stored_count", getStoredCount());
         output.putLong("fluid_amount", tank.amount());
         if (getStoredCount() > 0) output.store("stored_item", ItemStack.CODEC, getStoredItem());
@@ -176,6 +180,8 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
         outputBuffer.addAll(input.read("harvest", ItemStack.CODEC.listOf()).orElse(List.of()));
         ItemStack stored = input.read("stored_item", ItemStack.CODEC).orElse(ItemStack.EMPTY);
         contents.restore(stored, input.getLongOr("stored_count", 0), getItemCapacity(stored));
+        bulkProcessingOutput.restore(input.read("processing_output_item", ItemStack.CODEC).orElse(ItemStack.EMPTY),
+            input.getLongOr("processing_output_count", 0), Long.MAX_VALUE);
         loadWorkshopStatus(input.getStringOr("workshop_status", "connections"), input.getLongOr("workshop_cost", 0));
         FluidResource resource = input.read("fluid_template", FluidResource.CODEC).orElse(FluidResource.EMPTY);
         tank.restore(new PylonTank.State<>(resource.isEmpty() || !canFillFluid(resource.getFluid()) ? null : resource,
@@ -278,13 +284,14 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
                 return item.isEmpty() ? ItemStack.EMPTY : item.toStack(1);
             }
             @Override public long stackSize(int slot) { return handler.getAmountAsLong(slot); }
-            @Override public ItemStack extractOne(int slot, boolean simulate) {
+            @Override public ItemStack extract(int slot, int amount, boolean simulate) {
                 ItemResource item = handler.getResource(slot);
                 if (item.isEmpty()) return ItemStack.EMPTY;
                 try (Transaction tx = Transaction.openRoot()) {
-                    if (handler.extract(slot, item, 1, tx) != 1) return ItemStack.EMPTY;
+                    int extracted = handler.extract(slot, item, amount, tx);
+                    if (extracted == 0) return ItemStack.EMPTY;
                     if (!simulate) tx.commit();
-                    return item.toStack(1);
+                    return item.toStack(extracted);
                 }
             }
         };
@@ -607,7 +614,7 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
     }
 
     private final class ItemPort extends SnapshotJournal<PylonContents.State> implements ResourceHandler<ItemResource> {
-        @Override public int size() { return 1 + (exposesProcessingOutput() ? outputBuffer.size() : 0); }
+        @Override public int size() { return 1 + (exposesProcessingOutput() ? processingOutputSlots() : 0); }
         @Override public ItemResource getResource(int index) {
             if (index > 0) return exposesProcessingOutput() ? ItemResource.of(bufferedOutput(index - 1)) : ItemResource.EMPTY;
             return index == 0 && canExtractItems() ? ItemResource.of(getStoredItem()) : ItemResource.EMPTY;
@@ -661,13 +668,18 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
         @Override protected void onRootCommit(PylonContents.State original) { sync(); }
     }
 
-    private final SnapshotJournal<List<ItemStack>> outputJournal = new SnapshotJournal<>() {
-        @Override protected List<ItemStack> createSnapshot() { return List.copyOf(outputBuffer); }
-        @Override protected void revertToSnapshot(List<ItemStack> snapshot) {
-            outputBuffer.clear();
-            outputBuffer.addAll(snapshot);
+    private record ProcessingOutputState(List<ItemStack> stacks, PylonContents.State bulk) {}
+
+    private final SnapshotJournal<ProcessingOutputState> outputJournal = new SnapshotJournal<>() {
+        @Override protected ProcessingOutputState createSnapshot() {
+            return new ProcessingOutputState(List.copyOf(outputBuffer), bulkProcessingOutput.snapshot());
         }
-        @Override protected void onRootCommit(List<ItemStack> original) { setChanged(); }
+        @Override protected void revertToSnapshot(ProcessingOutputState snapshot) {
+            outputBuffer.clear();
+            outputBuffer.addAll(snapshot.stacks());
+            bulkProcessingOutput.restore(snapshot.bulk());
+        }
+        @Override protected void onRootCommit(ProcessingOutputState original) { setChanged(); }
     };
 
     private final class EnergyPort implements EnergyHandler {

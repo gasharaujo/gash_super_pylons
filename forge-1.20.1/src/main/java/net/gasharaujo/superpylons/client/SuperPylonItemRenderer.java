@@ -21,6 +21,6 @@ public final class SuperPylonItemRenderer extends BlockEntityWithoutLevelRendere
                              MultiBufferSource buffers, int light, int overlay) {
         Minecraft.getInstance().getBlockRenderer().renderSingleBlock(
             SuperPylonsMod.SUPER_PYLON.get().defaultBlockState(), pose, buffers, light, overlay);
-        core.render(pose, buffers, PylonAnimation.itemTicks(Util.getMillis()), light, overlay);
+        core.render(pose, buffers, PylonAnimation.ticks(Util.getMillis()), light, overlay);
     }
 }
