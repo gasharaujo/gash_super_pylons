@@ -23,6 +23,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.SimpleContainer;
@@ -60,6 +61,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     private static final int MAX_LOOSE_STACKS = 64;
     private static final int SMELT_ENERGY_COST = 1000;
     private static final int FURNACE_TICKS_PER_ITEM = 200;
+    private static final long PROCESSING_SLICE_NANOS = 40_000_000L;
     private static final int XP_PER_BOTTLE = 7;
     private static final int EXCAVATION_SCAN_BUDGET = 4096;
     private static final int EXTERNAL_ITEM_ATTEMPTS = 256;
@@ -74,6 +76,8 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     private final String[] filterTags = new String[FILTER_SIZE];
     protected boolean allowList;
     protected long smeltFuel;
+    private IdleProcessingInputs idleProcessingInputs;
+    private int nextProcessingSlot;
     private Block paint = Blocks.IRON_BLOCK;
     private Direction workDirection = Direction.DOWN;
     private int forcedRadius;
@@ -948,7 +952,8 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     protected interface ProcessingSource {
         int slots();
         ItemStack extractOne(int slot, boolean simulate);
-        int stackSize(int slot);
+        ItemStack itemInSlot(int slot);
+        long stackSize(int slot);
     }
 
     protected abstract ProcessingSource processingSource(ServerLevel server, BlockPos pos, Direction side);
@@ -1763,7 +1768,59 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         else outputBuffer.set(index, stack.copyWithCount(stack.getCount() - amount));
     }
 
+    private record ProcessingInput(ItemStack item, long count) {
+        boolean matches(ItemStack other, long size) {
+            return count == size && PylonItemRules.exactlyEqual(item, other);
+        }
+    }
+
+    private record IdleProcessingInputs(ResourceManager resources, ProcessingInput stored, List<ProcessingInput> source) {
+        boolean matches(ResourceManager currentResources, ItemStack storedItem, long storedCount, ProcessingSource currentSource) {
+            if (resources != currentResources || !stored.matches(storedItem, storedCount) ||
+                source.size() != (currentSource == null ? 0 : currentSource.slots())) return false;
+            for (int slot = 0; slot < source.size(); slot++) {
+                if (!source.get(slot).matches(currentSource.itemInSlot(slot), currentSource.stackSize(slot))) return false;
+            }
+            return true;
+        }
+    }
+
+    private static final class ProcessingRun {
+        final boolean instant;
+        long remaining;
+        boolean foundWork;
+        private long deadline;
+        private boolean started;
+
+        ProcessingRun(boolean instant, int amount) {
+            this.instant = instant;
+            this.deadline = instant ? System.nanoTime() + PROCESSING_SLICE_NANOS : 0;
+            this.remaining = instant ? Long.MAX_VALUE : amount;
+        }
+
+        boolean hasTime() {
+            return !instant || System.nanoTime() - deadline < 0;
+        }
+
+        void startWork() {
+            foundWork = true;
+            if (instant && !started) deadline = System.nanoTime() + PROCESSING_SLICE_NANOS;
+            started = true;
+        }
+    }
+
     private void process(ServerLevel server, PylonUpgrade processor, int amount, int tier) {
+        boolean hasSuper = hasSuperUpgrade();
+        boolean instant = hasSuper && upgrades.get(PylonUpgrade.Slot.SPEED) == PylonUpgrade.SPEED_6 &&
+            upgrades.get(PylonUpgrade.Slot.QUANTITY) == PylonUpgrade.QUANTITY_6;
+        BlockPos sourcePos = worldPosition.relative(workDirection.getOpposite());
+        ProcessingSource source = hasSuper && server.hasChunkAt(sourcePos)
+            ? processingSource(server, sourcePos, workDirection) : null;
+        var resources = server.getServer().getResourceManager();
+        if (instant && idleProcessingInputs != null &&
+            idleProcessingInputs.matches(resources, getStoredItem(), getStoredCount(), source)) return;
+        idleProcessingInputs = null;
+
         boolean directOutput = exposesProcessingOutput();
         var output = directOutput ? null : workOutput(server);
         if (!directOutput && output == null) return;
@@ -1772,44 +1829,80 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
 
         long previousFuel = smeltFuel;
         long previousCount = getStoredCount();
-        BlockPos sourcePos = worldPosition.relative(workDirection.getOpposite());
-        if (hasSuperUpgrade() && server.hasChunkAt(sourcePos)) {
-            ProcessingSource source = processingSource(server, sourcePos, workDirection);
-            if (source != null) {
-                for (int slot = 0; slot < source.slots() && amount > 0 && (directOutput || outputBuffer.isEmpty()) && !isRemoved(); slot++) {
-                    amount -= processSlot(server, processor, tier, output, source, slot, sourcePos, amount);
-                }
+        var run = new ProcessingRun(instant, amount);
+        if (source != null && source.slots() > 0) {
+            var auxiliary = instant && server.getBlockEntity(sourcePos) instanceof PylonBlockEntityBase pylon ? pylon : null;
+            int slots = source.slots();
+            int slot = instant ? nextProcessingSlot % slots : 0;
+            int visited = 0;
+            while (visited < slots && canContinueProcessing(directOutput, run)) {
+                if (slot < source.slots()) processSlot(server, processor, tier, output, source, slot, sourcePos, auxiliary, run);
+                slot = (slot + 1) % slots;
+                visited++;
             }
+            nextProcessingSlot = instant && visited < slots ? slot : 0;
+        } else {
+            nextProcessingSlot = 0;
         }
 
         ItemStack input = getStoredItem();
-        if (amount > 0 && !input.isEmpty() && !contents.isWorkshopOutput() && (directOutput || outputBuffer.isEmpty()) && !isRemoved()) {
+        if (!input.isEmpty() && !contents.isWorkshopOutput() && canContinueProcessing(directOutput, run)) {
             var recipe = processingRecipe(server, processor, input, tier);
-            for (int i = 0; i < amount && !recipe.isEmpty() && (directOutput || outputBuffer.isEmpty()) && !isRemoved(); i++) {
-                if (!processOne(server, output, recipe, hasSuperUpgrade() ? sourcePos : null, () ->
-                    PylonItemRules.exactlyEqual(input, getStoredItem()) && !contents.extract(1).isEmpty())) break;
+            if (!recipe.isEmpty()) {
+                run.startWork();
+                long available = instant && !isCreativeStorage() ? getStoredCount() : amount;
+                for (long i = 0; i < available && canContinueProcessing(directOutput, run); i++) {
+                    if (!processOne(server, output, recipe, hasSuper ? sourcePos : null, () ->
+                        PylonItemRules.exactlyEqual(input, getStoredItem()) && !contents.extract(1).isEmpty())) break;
+                    run.remaining--;
+                }
             }
         }
         if (!isRemoved() && (previousFuel != smeltFuel || previousCount != getStoredCount() ||
             !outputBuffer.isEmpty())) sync();
+        if (instant && !run.foundWork && run.hasTime() && !isRemoved()) {
+            // Item capabilities have no portable change event. Compare the idle snapshot on the next tick.
+            List<ProcessingInput> slots = new ArrayList<>();
+            if (source != null) {
+                for (int slot = 0; slot < source.slots(); slot++) {
+                    if (!run.hasTime()) return;
+                    slots.add(new ProcessingInput(source.itemInSlot(slot).copyWithCount(1), source.stackSize(slot)));
+                }
+            }
+            idleProcessingInputs = new IdleProcessingInputs(resources,
+                new ProcessingInput(getStoredItem().copyWithCount(1), getStoredCount()), slots);
+        }
     }
 
-    private int processSlot(ServerLevel server, PylonUpgrade processor, int tier,
-                            BiFunction<ItemStack, Boolean, ItemStack> output, ProcessingSource source,
-                            int slot, BlockPos sourcePos, int amount) {
+    private boolean canContinueProcessing(boolean directOutput, ProcessingRun run) {
+        return run.remaining > 0 && !isRemoved() && (directOutput || outputBuffer.isEmpty()) && run.hasTime();
+    }
+
+    private void processSlot(ServerLevel server, PylonUpgrade processor, int tier,
+                             BiFunction<ItemStack, Boolean, ItemStack> output, ProcessingSource source,
+                             int slot, BlockPos sourcePos, PylonBlockEntityBase auxiliary, ProcessingRun run) {
         ItemStack input = source.extractOne(slot, true);
-        if (input.isEmpty() || !allowsItem(input)) return 0;
+        if (input.isEmpty()) {
+            // An unchanged inventory can become extractable when its own rules change.
+            if (run.instant && source.stackSize(slot) > 0) run.foundWork = true;
+            return;
+        }
+        if (!allowsItem(input)) return;
         var recipe = processingRecipe(server, processor, input, tier);
-        if (recipe.isEmpty()) return 0;
-        int limit = Math.min(amount, Math.min(source.stackSize(slot), input.getMaxStackSize()));
-        int processed = 0;
-        while (processed < limit && (output == null || outputBuffer.isEmpty()) && !isRemoved()) {
+        if (recipe.isEmpty()) return;
+        run.startWork();
+
+        long available = source.stackSize(slot);
+        if (auxiliary != null && slot == 0 && !auxiliary.isCreativeStorage()) available = auxiliary.getStoredCount();
+        if (!run.instant || auxiliary != null && auxiliary.isCreativeStorage()) {
+            available = Math.min(available, input.getMaxStackSize());
+        }
+        for (long i = 0; i < available && canContinueProcessing(output == null, run); i++) {
             if (!processOne(server, output, recipe, sourcePos, () ->
                 PylonItemRules.exactlyEqual(input, source.extractOne(slot, true)) &&
                 !source.extractOne(slot, false).isEmpty())) break;
-            processed++;
+            run.remaining--;
         }
-        return processed;
     }
 
     private List<PylonPulverizing.Result> processingRecipe(ServerLevel server, PylonUpgrade processor,
@@ -2359,6 +2452,12 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
             return true;
         });
         if (detached) source.sync();
+    }
+
+    @Override
+    public void setChanged() {
+        idleProcessingInputs = null;
+        super.setChanged();
     }
 
     protected void sync() {

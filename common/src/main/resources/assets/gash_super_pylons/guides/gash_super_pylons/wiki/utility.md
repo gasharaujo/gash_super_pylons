@@ -34,7 +34,7 @@ navigation:
 
 **Smelt** uses furnace recipes. Install a blast furnace or smoker on the pylon to specialize its recipes. **Crush** turns cobblestone into gravel, gravel into sand with a chance of flint, terracotta into red sand and supported stone into cobblestone. It also processes ore blocks and makes equivalent dusts if they exist in the modpack. Quantity changes some yields and chances. Datapacks can add pulverizing recipes. Recipes appear in the Crush category in JEI and viewers compatible with JEI plugins, with yields and chances for each Quantity tier. For EMI, install JEI alongside it to use this integration.
 
-Both send outputs to the inventory on the working side and cost **1,000 FE per input item**. They try the pylon's FE first, then adjacent pylons, then furnace fuel from a side inventory. One coal supplies eight uses. Valid generator products can feed either processor.
+Both send outputs to the inventory on the working side and cost **1,000 FE per input item**. They try the pylon's FE first, then adjacent pylons, then furnace fuel from a side inventory. One coal supplies eight uses. Valid generator products can feed either processor. With Super, Speed VI and Quantity VI installed together, Smelt and Crush respond to changes in the pylon and its input inventory. Processing continues as power, fuel and output space allow. Large batches can continue across ticks.
 
 ## Super combinations
 
