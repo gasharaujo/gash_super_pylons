@@ -34,7 +34,7 @@ navigation:
 
 **Smelt** usa receitas de fornalha. Instale um alto-forno ou defumador no pylon para especializar as receitas. **Crush** transforma pedregulho em cascalho, cascalho em areia com chance de sílex, terracota em areia vermelha e pedras compatíveis em pedregulho. Também processa blocos de minério e gera pós equivalentes quando existem no modpack. Quantidade altera alguns rendimentos e chances. Datapacks podem adicionar receitas. As receitas aparecem na categoria Crush do JEI e de visualizadores compatíveis com plugins JEI, com rendimentos e chances por tier de Quantidade. No EMI, instale o JEI junto para usar esta integração.
 
-Ambos enviam os resultados ao inventário no lado de trabalho e custam **1.000 FE por item processado**. Usam primeiro o FE do próprio pylon, depois o de um pylon vizinho e por fim combustível de fornalha de um inventário lateral. Um carvão rende oito usos. Geradores podem abastecer ambos quando houver receita para o produto.
+Ambos enviam os resultados ao inventário no lado de trabalho e custam **1.000 FE por item processado**. Usam primeiro o FE do próprio pylon, depois o de um pylon vizinho e por fim combustível de fornalha de um inventário lateral. Um carvão rende oito usos. Geradores podem abastecer ambos quando houver receita para o produto. Com Super, Speed VI e Quantity VI juntos, Smelt e Crush reagem a mudanças no estoque do pylon e no inventário de entrada. O lote avança conforme houver energia, combustível e espaço de saída. Lotes longos continuam nos ticks seguintes.
 
 ## Combinações com Super
 

@@ -286,7 +286,11 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
         if (handler == null) return null;
         return new ProcessingSource() {
             @Override public int slots() { return handler.size(); }
-            @Override public int stackSize(int slot) { return handler.getAmountAsInt(slot); }
+            @Override public ItemStack itemInSlot(int slot) {
+                ItemResource item = handler.getResource(slot);
+                return item.isEmpty() ? ItemStack.EMPTY : item.toStack(1);
+            }
+            @Override public long stackSize(int slot) { return handler.getAmountAsLong(slot); }
             @Override public ItemStack extractOne(int slot, boolean simulate) {
                 ItemResource item = handler.getResource(slot);
                 if (item.isEmpty()) return ItemStack.EMPTY;
