@@ -7,18 +7,31 @@ import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 
 public final class PylonPulverizing {
     private static final int[] FLINT_CHANCE = {30, 40, 50, 60, 80, 90, 100};
     private static final int[] RAW_DUST = {2, 2, 2, 2, 4, 4, 6};
     private static final int[] ORE_YIELD = {2, 2, 3, 3, 4, 4, 5};
+    private static final int[] RICH_ORE_YIELD = {12, 12, 18, 18, 24, 24, 30};
+    private static final int[] NETHERITE_SCRAP_YIELD = {2, 2, 3, 3, 4, 4, 6};
+    private static final int[] BLAZE_POWDER_YIELD = {4, 4, 5, 5, 6, 6, 8};
+    private static final int[] CERTAIN = {100, 100, 100, 100, 100, 100, 100};
     private static final Map<ResourceManager, List<Recipe>> RECIPES = new WeakHashMap<>();
+    private static final Map<ResourceManager, Map<Item, Recipe>> ORE_RECIPES = new WeakHashMap<>();
 
     public record Result(ItemStack stack, int chance) {}
 
@@ -28,26 +41,33 @@ public final class PylonPulverizing {
     private PylonPulverizing() {}
 
     static List<Result> find(ServerLevel server, ItemStack input, int tier) {
-        return find(customRecipes(server.getServer().getResourceManager()), input, tier);
+        var minecraftServer = server.getServer();
+        return find(customRecipes(minecraftServer.getResourceManager()), oreRecipes(minecraftServer).get(input.getItem()),
+            input, tier);
     }
 
     public static List<Result> find(List<Recipe> recipes, ItemStack input, int tier) {
+        return find(recipes, null, input, tier);
+    }
+
+    private static List<Result> find(List<Recipe> recipes, Recipe oreRecipe, ItemStack input, int tier) {
         for (Recipe recipe : recipes) {
-            if (!PylonItemRules.matches(input, recipe.ingredient())) continue;
-            List<Result> results = new ArrayList<>();
-            for (Output output : recipe.outputs()) {
-                append(results, PylonItemRules.resolve(output.selector(), output.counts()[tier]), output.chances()[tier]);
-            }
-            return results;
+            if (PylonItemRules.matches(input, recipe.ingredient())) return results(recipe, tier);
         }
+        if (oreRecipe != null) return results(oreRecipe, tier);
 
         String item = PylonItemRules.itemId(input);
         String path = item.substring(item.indexOf(':') + 1);
+        if (input.is(Items.ANCIENT_DEBRIS)) return single("minecraft:netherite_scrap", NETHERITE_SCRAP_YIELD[tier]);
+        if (input.is(Items.BLAZE_ROD)) return single("minecraft:blaze_powder", BLAZE_POWDER_YIELD[tier]);
         if (item.equals("minecraft:quartz_block")) return single("minecraft:quartz", 4);
         if (item.equals("minecraft:amethyst_block")) return single("minecraft:amethyst_shard", 4);
         if (item.startsWith("geore:") && path.endsWith("_block")) {
             return single("geore:" + path.substring(0, path.length() - "_block".length()) + "_shard", 4);
         }
+        List<String> tags = PylonItemRules.tags(input).sorted().toList();
+        if (isOre(input, path, tags)) return List.of();
+
         if (path.equals("gravel") || inCommonTag(input, "gravel")) {
             return List.of(result("minecraft:sand", 1, 100), result("minecraft:flint", 1, FLINT_CHANCE[tier]));
         }
@@ -68,13 +88,6 @@ public final class PylonPulverizing {
             if (!cobbled.isEmpty()) return List.of(new Result(cobbled, 100));
         }
 
-        List<String> tags = PylonItemRules.tags(input).sorted().toList();
-        String ore = material(tags, "ores");
-        if (ore == null && path.endsWith("_ore")) {
-            ore = path.substring(0, path.length() - 4).replaceFirst("^deepslate_", "").replaceFirst("^nether_", "");
-        }
-        if (ore != null) return ore(ore, item, ORE_YIELD[tier]);
-
         String raw = material(tags, "raw_materials", "raw_ores");
         if (raw == null && path.startsWith("raw_")) raw = path.substring(4);
         if (raw != null) return dust(raw, item, RAW_DUST[tier]);
@@ -85,15 +98,43 @@ public final class PylonPulverizing {
         return refined == null ? List.of() : dust(refined, item, 1);
     }
 
-    private static List<Result> ore(String material, String item, int amount) {
-        String namespace = item.substring(0, item.indexOf(':') + 1);
-        return switch (material) {
-            case "redstone" -> single("minecraft:redstone", amount * 6);
-            case "lapis", "lapis_lazuli" -> single("minecraft:lapis_lazuli", amount * 6);
-            default -> results(first(amount, "#c:raw_materials/" + material, "#c:raw_ores/" + material,
-                "#forge:raw_materials/" + material, namespace + "raw_" + material, "minecraft:raw_" + material,
-                "#c:gems/" + material, "#forge:gems/" + material, namespace + material, "minecraft:" + material));
-        };
+    private static boolean isOre(ItemStack input, String path, List<String> tags) {
+        return input.getItem() instanceof BlockItem && (path.endsWith("_ore") ||
+            tags.contains("c:ores") || tags.contains("forge:ores") || material(tags, "ores") != null);
+    }
+
+    private static synchronized Map<Item, Recipe> oreRecipes(MinecraftServer server) {
+        ServerLevel overworld = server.overworld();
+        if (overworld == null) return Map.of();
+        // A new resource manager after a datapack reload invalidates the simulated drops.
+        return ORE_RECIPES.computeIfAbsent(server.getResourceManager(), ignored -> simulateOres(overworld));
+    }
+
+    private static Map<Item, Recipe> simulateOres(ServerLevel level) {
+        Map<Item, Recipe> recipes = new LinkedHashMap<>();
+        for (Item item : BuiltInRegistries.ITEM) {
+            if (!(item instanceof BlockItem blockItem) || item == Items.ANCIENT_DEBRIS) continue;
+            ItemStack input = new ItemStack(item);
+            var id = BuiltInRegistries.ITEM.getKey(item);
+            if (!isOre(input, id.getPath(), PylonItemRules.tags(input).toList())) continue;
+
+            try {
+                var drops = Block.getDrops(blockItem.getBlock().defaultBlockState(), level, BlockPos.ZERO,
+                    null, null, new ItemStack(Items.NETHERITE_PICKAXE));
+                Item blockItemType = blockItem.getBlock().asItem();
+                if (drops.stream().anyMatch(drop -> drop.is(item) || drop.is(blockItemType))) continue;
+                var drop = drops.stream().filter(stack -> !stack.isEmpty()).findFirst();
+                if (drop.isEmpty()) continue;
+
+                Item output = drop.get().getItem();
+                int[] counts = output == Items.REDSTONE || output == Items.LAPIS_LAZULI ? RICH_ORE_YIELD : ORE_YIELD;
+                recipes.put(item, new Recipe(id.toString(),
+                    List.of(new Output(BuiltInRegistries.ITEM.getKey(output).toString(), counts, CERTAIN))));
+            } catch (RuntimeException ex) {
+                LogUtils.getLogger().warn("Skipping simulated Crush recipe for {}", id, ex);
+            }
+        }
+        return recipes;
     }
 
     private static List<Result> dust(String material, String item, int amount) {
@@ -148,11 +189,17 @@ public final class PylonPulverizing {
         return stack.isEmpty() ? List.of() : List.of(new Result(stack, 100));
     }
 
-    private static void append(List<Result> results, ItemStack stack, int chance) {
-        if (!stack.isEmpty() && chance > 0) results.add(new Result(stack, chance));
+    private static List<Result> results(Recipe recipe, int tier) {
+        List<Result> results = new ArrayList<>();
+        for (Output output : recipe.outputs()) {
+            ItemStack stack = PylonItemRules.resolve(output.selector(), output.counts()[tier]);
+            int chance = output.chances()[tier];
+            if (!stack.isEmpty() && chance > 0) results.add(new Result(stack, chance));
+        }
+        return results;
     }
 
-    public static synchronized List<Recipe> customRecipes(ResourceManager resources) {
+    private static synchronized List<Recipe> customRecipes(ResourceManager resources) {
         return RECIPES.computeIfAbsent(resources, PylonPulverizing::load);
     }
 
@@ -169,9 +216,15 @@ public final class PylonPulverizing {
         return List.copyOf(recipes);
     }
 
-    public static String exportRecipes(ResourceManager resources) {
+    public static List<Recipe> recipes(MinecraftServer server) {
+        List<Recipe> recipes = new ArrayList<>(customRecipes(server.getResourceManager()));
+        recipes.addAll(oreRecipes(server).values());
+        return recipes;
+    }
+
+    public static String exportRecipes(MinecraftServer server) {
         JsonArray recipes = new JsonArray();
-        for (Recipe recipe : customRecipes(resources)) {
+        for (Recipe recipe : recipes(server)) {
             JsonObject json = new JsonObject();
             json.addProperty("ingredient", recipe.ingredient());
             JsonArray results = new JsonArray();
