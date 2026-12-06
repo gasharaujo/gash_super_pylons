@@ -97,7 +97,8 @@ final class PylonCreativeStorageTest {
         assertTrue(loaded.isCreativeStorage());
         assertEquals(Long.MAX_VALUE, loaded.getAvailableItemCount());
         assertEquals(Long.MAX_VALUE, loaded.getAvailableExperience());
-        assertEquals(Long.MAX_VALUE, loaded.getAvailableEnergy());
+        assertEquals(Long.MAX_VALUE, loaded.getAvailableEnergyLong());
+        assertEquals(Integer.MAX_VALUE, loaded.getAvailableEnergy());
         assertEquals(1, loaded.getStoredCount());
         assertEquals(1, loaded.getExperience());
         assertEquals(1, loaded.getEnergy());

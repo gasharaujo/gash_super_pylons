@@ -138,7 +138,8 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     public boolean isCreativeStorage() { return upgrades.containsKey(PylonUpgrade.Slot.CREATIVE); }
     public boolean hasBulkTransfer() { return upgrades.get(PylonUpgrade.Slot.STORAGE) == PylonUpgrade.STORAGE_6; }
     public long getAvailableItemCount() { return contents.available(); }
-    public long getAvailableEnergy() { return energy.available(getEnergyCapacity()); }
+    public int getAvailableEnergy() { return (int) Math.min(Integer.MAX_VALUE, getAvailableEnergyLong()); }
+    public long getAvailableEnergyLong() { return energy.available(getEnergyCapacityLong()); }
     public long getAvailableExperience() {
         return isCreativeStorage() && hasExperience() ? Math.max(experience, getExperienceCapacity()) : experience;
     }
@@ -844,8 +845,8 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         long amount = getAvailableItemCount();
         long capacity = getItemCapacity();
         if (isEnergy()) {
-            amount = getAvailableEnergy();
-            capacity = getEnergyCapacity();
+            amount = getAvailableEnergyLong();
+            capacity = getEnergyCapacityLong();
         } else if (isTank()) {
             amount = isCreativeStorage() && getFluidAmount() > 0 ? getFluidCapacity() : getFluidAmount();
             capacity = getFluidCapacity();
@@ -892,30 +893,45 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     protected abstract void notifyRedstoneNeighbors(ServerLevel server);
 
     public boolean isEnergy() { return upgrades.containsKey(PylonUpgrade.Slot.ENERGY); }
-    public long getEnergy() { return energy.amount(); }
+    public int getEnergy() { return (int) Math.min(Integer.MAX_VALUE, getStoredEnergyLong()); }
+    public long getStoredEnergyLong() { return energy.amount(); }
 
-    public long getEnergyCapacity() {
+    public int getEnergyCapacity() {
         if (isVoid()) return Integer.MAX_VALUE;
         PylonUpgrade upgrade = upgrades.get(PylonUpgrade.Slot.ENERGY);
-        return upgrade == null ? 0 : upgrade.energyCapacity();
+        return upgrade == null ? 0 : (int) Math.min(Integer.MAX_VALUE, upgrade.energyCapacity());
+    }
+
+    public long getEnergyCapacityLong() {
+        return upgrades.get(PylonUpgrade.Slot.ENERGY) == PylonUpgrade.ENERGY_6 ? Long.MAX_VALUE : getEnergyCapacity();
+    }
+
+    protected void loadSpecialtyAmounts(long savedExperience, int savedEnergy) {
+        loadSpecialtyAmounts(savedExperience, (long) savedEnergy);
     }
 
     protected void loadSpecialtyAmounts(long savedExperience, long savedEnergy) {
         experience = getSpecialty() == PylonUpgrade.XP_TANK ? Math.max(0, savedExperience) : 0;
-        energy.restore(new PylonEnergy.State(Math.max(0, Math.min(getEnergyCapacity(), savedEnergy)),
+        energy.restore(new PylonEnergy.State(Math.max(0, Math.min(getEnergyCapacityLong(), savedEnergy)),
             Long.MIN_VALUE, 0, 0));
     }
 
     protected int energyLimit(boolean input, int requested) {
-        return (int) energyLimit(input, (long) requested);
-    }
-
-    private long energyLimit(boolean input, long requested) {
         if (!(level instanceof ServerLevel) || isRemoved() || requested <= 0) return 0;
         if (isVoid()) return input ? requested : 0;
         if (!isEnergy()) return 0;
-        long rate = hasBulkTransfer() ? Long.MAX_VALUE : upgrades.get(PylonUpgrade.Slot.ENERGY).energyTransfer();
-        return energy.limit(input, requested, getEnergyCapacity(), rate, level.getGameTime());
+        // The Generators addon redirects this rate lookup and extends getEnergyCapacity().
+        int rate = hasBulkTransfer() ? Integer.MAX_VALUE : upgrades.get(PylonUpgrade.Slot.ENERGY).energyTransfer();
+        return (int) energy.limit(input, requested, getEnergyCapacityLong(),
+            rate == Integer.MAX_VALUE ? Long.MAX_VALUE : rate, level.getGameTime());
+    }
+
+    private long energyLimitLong(boolean input, long requested) {
+        if (requested <= Integer.MAX_VALUE || upgrades.get(PylonUpgrade.Slot.ENERGY) != PylonUpgrade.ENERGY_6) {
+            return energyLimit(input, (int) Math.min(Integer.MAX_VALUE, requested));
+        }
+        if (!(level instanceof ServerLevel) || isRemoved()) return 0;
+        return energy.limit(input, requested, getEnergyCapacityLong(), Long.MAX_VALUE, level.getGameTime());
     }
 
     protected void energyChanged() {
@@ -1312,7 +1328,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
             return;
         }
         long energyCapacity = energyUpgrade == null ? 0 : energyUpgrade.energyCapacity();
-        if ((specialty == PylonUpgrade.VOID && getEnergy() > 0) || getEnergy() > energyCapacity ||
+        if ((specialty == PylonUpgrade.VOID && getEnergy() > 0) || getStoredEnergyLong() > energyCapacity ||
             getStoredCount() > (specialty != null && specialty.isWorkshop() ?
                 1 : PylonUpgrade.itemCapacity(storage, contents.stackLimit())) ||
             (storage != upgrades.get(PylonUpgrade.Slot.STORAGE) &&
@@ -1610,7 +1626,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         PylonUpgrade capacity = upgrades.get(PylonUpgrade.Slot.STORAGE);
         int tier = capacity == null || capacity.isStorageDowngrade() ? 0 : capacity.tier();
         long[] budget = {
-            getEnergyCapacity(),
+            getEnergyCapacityLong(),
             PylonUpgrade.itemTransfer(tier, server.getGameTime(), worldPosition.hashCode()),
             PylonUpgrade.fluidTransfer(tier),
             getExperienceCapacity() / 10
@@ -1725,8 +1741,9 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
 
     private long moveWireEnergy(ServerLevel server, PylonBlockEntityBase target, long limit) {
         boolean bulk = hasBulkTransfer() || target.hasBulkTransfer();
-        long amount = bulk ? Math.max(0, Math.min(limit, Math.min(getAvailableEnergy(),
-            target.getEnergyCapacity() - target.getEnergy()))) : target.energyLimit(true, energyLimit(false, limit));
+        long amount = bulk ? Math.max(0, Math.min(limit, Math.min(getAvailableEnergyLong(),
+            target.getEnergyCapacityLong() - target.getStoredEnergyLong()))) :
+            target.energyLimitLong(true, energyLimitLong(false, limit));
         if (amount <= 0) return 0;
         long now = server.getGameTime();
         energy.transfer(false, amount, now);
@@ -1966,7 +1983,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         if (!run.creativePower) {
             if (power == null) refillProcessingFuel(server, inputInventory);
             long fuelUses = power == null ? smeltFuel / FURNACE_TICKS_PER_ITEM :
-                power.getAvailableEnergy() / SMELT_ENERGY_COST;
+                power.getAvailableEnergyLong() / SMELT_ENERGY_COST;
             available = Math.min(available, fuelUses);
         }
         int requested = (int) Math.min(available, Integer.MAX_VALUE / yield);
@@ -2098,13 +2115,13 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
                 source.suppliesCreativeProcessingPower()) return true;
         }
 
-        if (getEnergyCapacity() != Long.MAX_VALUE) return false;
+        if (getEnergyCapacityLong() != Long.MAX_VALUE) return false;
         var outgoing = new PylonWire(PylonWire.Type.ENERGY, worldPosition, wireId);
         for (PylonWire input : wireInputs) {
             if (input.type() == PylonWire.Type.ENERGY && validWireDistance(input.target()) &&
                 server.hasChunkAt(input.target()) && server.getBlockEntity(input.target()) instanceof PylonBlockEntityBase source &&
                 input.targetId().equals(source.wireId) && source.wires.contains(outgoing) &&
-                source.getEnergyCapacity() == Long.MAX_VALUE &&
+                source.getEnergyCapacityLong() == Long.MAX_VALUE &&
                 source.suppliesCreativeProcessingPower()) return true;
         }
         return false;

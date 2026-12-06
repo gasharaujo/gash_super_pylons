@@ -97,7 +97,7 @@ final class PylonHub {
             items = sum(items, pylon.getStoredCount());
             xp = sum(xp, pylon.getExperience());
             fluids = sum(fluids, pylon.getFluidAmount());
-            energy = sum(energy, pylon.getEnergy());
+            energy = sum(energy, pylon.getStoredEnergyLong());
         }
         return Component.translatable("message.gash_super_pylons.hub_status", loaded, size(), items, fluids, xp, energy);
     }

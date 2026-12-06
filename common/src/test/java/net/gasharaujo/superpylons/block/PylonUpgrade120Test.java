@@ -230,7 +230,7 @@ final class PylonUpgrade120Test {
                 boolean unlimited = capacity == Long.MAX_VALUE;
                 long startingEnergy = unlimited ? 4_000_000_000_000L : capacity;
                 int rate = rates[index];
-                assertEquals(capacity, source.getEnergyCapacity(), upgrade);
+                assertEquals(capacity, source.getEnergyCapacityLong(), upgrade);
                 source.loadSpecialtyAmounts(0, startingEnergy);
                 assertEquals(rate, source.energyLimit(false, Integer.MAX_VALUE), upgrade);
                 assertEquals(rate, target.energyLimit(true, Integer.MAX_VALUE), upgrade);
@@ -240,8 +240,8 @@ final class PylonUpgrade120Test {
                 source.tick(level);
 
                 long moved = unlimited ? startingEnergy : rate;
-                assertEquals(moved, target.getEnergy(), upgrade);
-                assertEquals(startingEnergy - moved, source.getEnergy(), upgrade);
+                assertEquals(moved, target.getStoredEnergyLong(), upgrade);
+                assertEquals(startingEnergy - moved, source.getStoredEnergyLong(), upgrade);
                 assertEquals(0, source.energyLimit(false, Integer.MAX_VALUE), upgrade);
                 assertEquals(unlimited ? Integer.MAX_VALUE : 0, target.energyLimit(true, Integer.MAX_VALUE), upgrade);
             }

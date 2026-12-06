@@ -138,7 +138,7 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
             output.putInt("xp_fluid_remainder", xp.remainder());
             output.putString("xp_fluid_id", xp.fluidId());
         }
-        if (getEnergy() > 0) output.putLong("energy", getEnergy());
+        if (getStoredEnergyLong() > 0) output.putLong("energy", getStoredEnergyLong());
         if (!outputBuffer.isEmpty()) output.store("harvest", ItemStack.CODEC.listOf(), outputBuffer);
         if (bulkProcessingOutput.count() > 0) {
             output.store("processing_output_item", ItemStack.CODEC, bulkProcessingOutput.displayItem());
@@ -687,8 +687,8 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
 
         private EnergyPort(Direction side) { this.side = side; }
 
-        @Override public long getAmountAsLong() { return isEnergy() ? getAvailableEnergy() : 0; }
-        @Override public long getCapacityAsLong() { return getEnergyCapacity(); }
+        @Override public long getAmountAsLong() { return isEnergy() ? getAvailableEnergyLong() : 0; }
+        @Override public long getCapacityAsLong() { return getEnergyCapacityLong(); }
 
         @Override
         public int insert(int amount, TransactionContext transaction) {
