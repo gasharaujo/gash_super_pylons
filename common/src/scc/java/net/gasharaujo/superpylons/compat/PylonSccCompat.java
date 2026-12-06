@@ -109,7 +109,7 @@ public final class PylonSccCompat {
                 public String stamp() {
                     var server = ServerLifecycleHooks.getCurrentServer();
                     String dataStamp = server != null && server.isSameThread()
-                        ? Integer.toHexString(PylonPulverizing.exportRecipes(server.getResourceManager()).hashCode())
+                        ? Integer.toHexString(PylonPulverizing.exportRecipes(server).hashCode())
                         : PylonCrushRecipes.stamp();
                     return CRUSH_RECIPE_FORMAT + dataStamp;
                 }
@@ -126,7 +126,7 @@ public final class PylonSccCompat {
                     output.catalyst(BuiltInRegistries.RECIPE_TYPE.getKey(RecipeType.SMOKING), item);
                     var server = ServerLifecycleHooks.getCurrentServer();
                     var recipes = server != null && server.isSameThread()
-                        ? PylonCrushRecipes.recipes(PylonPulverizing.customRecipes(server.getResourceManager()))
+                        ? PylonCrushRecipes.recipes(PylonPulverizing.recipes(server))
                         : PylonCrushRecipes.recipes();
                     for (var recipe : recipes) {
                         int mask = 0;
