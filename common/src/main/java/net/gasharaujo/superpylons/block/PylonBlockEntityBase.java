@@ -138,7 +138,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     public boolean isCreativeStorage() { return upgrades.containsKey(PylonUpgrade.Slot.CREATIVE); }
     public boolean hasBulkTransfer() { return upgrades.get(PylonUpgrade.Slot.STORAGE) == PylonUpgrade.STORAGE_6; }
     public long getAvailableItemCount() { return contents.available(); }
-    public int getAvailableEnergy() { return energy.available(getEnergyCapacity()); }
+    public long getAvailableEnergy() { return energy.available(getEnergyCapacity()); }
     public long getAvailableExperience() {
         return isCreativeStorage() && hasExperience() ? Math.max(experience, getExperienceCapacity()) : experience;
     }
@@ -892,26 +892,30 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     protected abstract void notifyRedstoneNeighbors(ServerLevel server);
 
     public boolean isEnergy() { return upgrades.containsKey(PylonUpgrade.Slot.ENERGY); }
-    public int getEnergy() { return energy.amount(); }
+    public long getEnergy() { return energy.amount(); }
 
-    public int getEnergyCapacity() {
+    public long getEnergyCapacity() {
         if (isVoid()) return Integer.MAX_VALUE;
         PylonUpgrade upgrade = upgrades.get(PylonUpgrade.Slot.ENERGY);
-        return upgrade == null ? 0 : upgrade.value();
+        return upgrade == null ? 0 : upgrade.energyCapacity();
     }
 
-    protected void loadSpecialtyAmounts(long savedExperience, int savedEnergy) {
+    protected void loadSpecialtyAmounts(long savedExperience, long savedEnergy) {
         experience = getSpecialty() == PylonUpgrade.XP_TANK ? Math.max(0, savedExperience) : 0;
         energy.restore(new PylonEnergy.State(Math.max(0, Math.min(getEnergyCapacity(), savedEnergy)),
             Long.MIN_VALUE, 0, 0));
     }
 
     protected int energyLimit(boolean input, int requested) {
+        return (int) energyLimit(input, (long) requested);
+    }
+
+    private long energyLimit(boolean input, long requested) {
         if (!(level instanceof ServerLevel) || isRemoved() || requested <= 0) return 0;
         if (isVoid()) return input ? requested : 0;
         if (!isEnergy()) return 0;
-        return energy.limit(input, requested, getEnergyCapacity(), hasBulkTransfer() ? Integer.MAX_VALUE : upgrades.get(PylonUpgrade.Slot.ENERGY).energyTransfer(),
-            level.getGameTime());
+        long rate = hasBulkTransfer() ? Long.MAX_VALUE : upgrades.get(PylonUpgrade.Slot.ENERGY).energyTransfer();
+        return energy.limit(input, requested, getEnergyCapacity(), rate, level.getGameTime());
     }
 
     protected void energyChanged() {
@@ -1307,7 +1311,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
             warn(player, "specialty_needs_empty");
             return;
         }
-        int energyCapacity = energyUpgrade == null ? 0 : energyUpgrade.value();
+        long energyCapacity = energyUpgrade == null ? 0 : energyUpgrade.energyCapacity();
         if ((specialty == PylonUpgrade.VOID && getEnergy() > 0) || getEnergy() > energyCapacity ||
             getStoredCount() > (specialty != null && specialty.isWorkshop() ?
                 1 : PylonUpgrade.itemCapacity(storage, contents.stackLimit())) ||
@@ -1632,7 +1636,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
             if ((!bulk && budget[slot] <= 0) || !supportsTransfer(wire.type(), false) ||
                 !target.supportsTransfer(wire.type(), true)) continue;
             long moved = moveToPylon(server, wire.type(), target, bulk ? Long.MAX_VALUE : budget[slot]);
-            if (!bulk) budget[slot] -= moved;
+            if (!bulk && budget[slot] != Long.MAX_VALUE) budget[slot] -= moved;
         }
         if (removed) sync();
         for (ItemStack wire : detached) Block.popResource(server, worldPosition, wire);
@@ -1666,7 +1670,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
 
     private long moveToPylon(ServerLevel server, PylonWire.Type type, PylonBlockEntityBase target, long limit) {
         long moved = switch (type) {
-            case ENERGY -> moveWireEnergy(server, target, (int) Math.min(Integer.MAX_VALUE, limit));
+            case ENERGY -> moveWireEnergy(server, target, limit);
             case ITEM -> moveItemsTo(target, limit);
             case FLUID -> transferFluidTo(target, limit);
             case XP -> {
@@ -1719,9 +1723,9 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
             source.allowsAutomaticEnergyOutput();
     }
 
-    private int moveWireEnergy(ServerLevel server, PylonBlockEntityBase target, int limit) {
+    private long moveWireEnergy(ServerLevel server, PylonBlockEntityBase target, long limit) {
         boolean bulk = hasBulkTransfer() || target.hasBulkTransfer();
-        int amount = bulk ? Math.max(0, Math.min(limit, Math.min(getAvailableEnergy(),
+        long amount = bulk ? Math.max(0, Math.min(limit, Math.min(getAvailableEnergy(),
             target.getEnergyCapacity() - target.getEnergy()))) : target.energyLimit(true, energyLimit(false, limit));
         if (amount <= 0) return 0;
         long now = server.getGameTime();
@@ -1805,13 +1809,15 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
 
     private static final class ProcessingRun {
         final boolean instant;
+        final boolean creativePower;
         long remaining;
         boolean foundWork;
         private long deadline;
         private boolean started;
 
-        ProcessingRun(boolean instant, int amount) {
+        ProcessingRun(boolean instant, boolean creativePower, int amount) {
             this.instant = instant;
+            this.creativePower = creativePower;
             this.deadline = instant ? System.nanoTime() + PROCESSING_SLICE_NANOS : 0;
             this.remaining = instant ? Long.MAX_VALUE : amount;
         }
@@ -1850,7 +1856,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
 
         long previousFuel = smeltFuel;
         long previousCount = getStoredCount();
-        var run = new ProcessingRun(instant, amount);
+        var run = new ProcessingRun(instant, instant && hasCreativeProcessingPower(server), amount);
         if (source != null && source.slots() > 0) {
             var auxiliary = instant && server.getBlockEntity(sourcePos) instanceof PylonBlockEntityBase pylon ? pylon : null;
             int slots = source.slots();
@@ -1941,10 +1947,10 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
             if (batch && available > 1) {
                 // The direct SCC job buffer speaks in normal stacks. Other destinations can accept bulk amounts.
                 long requested = output == null ? Math.min(available, input.getMaxStackSize()) : available;
-                processed = processBatch(server, output, product, inputInventory, requested, takeInput);
+                processed = processBatch(server, output, product, inputInventory, run, requested, takeInput);
             }
             if (processed == 0) {
-                if (!processOne(server, output, recipe, inputInventory, () -> takeInput.applyAsInt(1) == 1)) break;
+                if (!processOne(server, output, recipe, inputInventory, run, () -> takeInput.applyAsInt(1) == 1)) break;
                 processed = 1;
             }
             available -= processed;
@@ -1953,13 +1959,17 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     }
 
     private int processBatch(ServerLevel server, BiFunction<ItemStack, Boolean, ItemStack> output,
-                             ItemStack product, BlockPos inputInventory, long available, IntUnaryOperator takeInput) {
+                             ItemStack product, BlockPos inputInventory, ProcessingRun run, long available,
+                             IntUnaryOperator takeInput) {
         int yield = product.getCount();
-        var power = processingPower(server);
-        if (power == null) refillProcessingFuel(server, inputInventory);
-        long fuelUses = power == null ? smeltFuel / FURNACE_TICKS_PER_ITEM :
-            power.getAvailableEnergy() / SMELT_ENERGY_COST;
-        int requested = (int) Math.min(Math.min(available, fuelUses), Integer.MAX_VALUE / yield);
+        var power = run.creativePower ? null : processingPower(server);
+        if (!run.creativePower) {
+            if (power == null) refillProcessingFuel(server, inputInventory);
+            long fuelUses = power == null ? smeltFuel / FURNACE_TICKS_PER_ITEM :
+                power.getAvailableEnergy() / SMELT_ENERGY_COST;
+            available = Math.min(available, fuelUses);
+        }
+        int requested = (int) Math.min(available, Integer.MAX_VALUE / yield);
         if (requested == 0) return 0;
         if (output != null) {
             int offered = requested * yield;
@@ -1970,11 +1980,13 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
 
         int processed = takeInput.applyAsInt(requested);
         if (processed == 0) return 0;
-        if (power == null) {
-            smeltFuel -= (long) processed * FURNACE_TICKS_PER_ITEM;
-        } else {
-            power.energy.transfer(false, processed * SMELT_ENERGY_COST, server.getGameTime());
-            power.energyChanged();
+        if (!run.creativePower) {
+            if (power == null) {
+                smeltFuel -= (long) processed * FURNACE_TICKS_PER_ITEM;
+            } else {
+                power.energy.transfer(false, (long) processed * SMELT_ENERGY_COST, server.getGameTime());
+                power.energyChanged();
+            }
         }
         if (output == null) {
             bufferProcessingOutput(product.copyWithCount(processed * yield));
@@ -2017,10 +2029,13 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     }
 
     private boolean processOne(ServerLevel server, BiFunction<ItemStack, Boolean, ItemStack> output,
-                               List<PylonPulverizing.Result> recipe, BlockPos inputInventory, BooleanSupplier takeInput) {
+                               List<PylonPulverizing.Result> recipe, BlockPos inputInventory, ProcessingRun run,
+                               BooleanSupplier takeInput) {
         ItemStack first = recipe.get(0).stack();
         if ((output != null && !output.apply(first.copyWithCount(Math.min(first.getCount(), first.getMaxStackSize())), true).isEmpty()) ||
-            !consumeProcessingFuel(server, inputInventory, takeInput)) return false;
+            !(run.creativePower ? takeInput.getAsBoolean() : consumeProcessingFuel(server, inputInventory, takeInput))) {
+            return false;
+        }
         for (PylonPulverizing.Result result : recipe) {
             if (result.chance() < 100 && server.getRandom().nextInt(100) >= result.chance()) continue;
             bufferProcessingOutput(result.stack());
@@ -2073,6 +2088,30 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
                 pylon.getAvailableEnergy() >= SMELT_ENERGY_COST) return pylon;
         }
         return null;
+    }
+
+    private boolean hasCreativeProcessingPower(ServerLevel server) {
+        if (suppliesCreativeProcessingPower()) return true;
+        for (Direction direction : Direction.values()) {
+            BlockPos position = worldPosition.relative(direction);
+            if (server.hasChunkAt(position) && server.getBlockEntity(position) instanceof PylonBlockEntityBase source &&
+                source.suppliesCreativeProcessingPower()) return true;
+        }
+
+        if (getEnergyCapacity() != Long.MAX_VALUE) return false;
+        var outgoing = new PylonWire(PylonWire.Type.ENERGY, worldPosition, wireId);
+        for (PylonWire input : wireInputs) {
+            if (input.type() == PylonWire.Type.ENERGY && validWireDistance(input.target()) &&
+                server.hasChunkAt(input.target()) && server.getBlockEntity(input.target()) instanceof PylonBlockEntityBase source &&
+                input.targetId().equals(source.wireId) && source.wires.contains(outgoing) &&
+                source.getEnergyCapacity() == Long.MAX_VALUE &&
+                source.suppliesCreativeProcessingPower()) return true;
+        }
+        return false;
+    }
+
+    private boolean suppliesCreativeProcessingPower() {
+        return isEnergy() && isCreativeStorage() && getAvailableEnergy() >= SMELT_ENERGY_COST && !automationPaused();
     }
 
     private void transferExperience(ServerLevel server, int levels) {

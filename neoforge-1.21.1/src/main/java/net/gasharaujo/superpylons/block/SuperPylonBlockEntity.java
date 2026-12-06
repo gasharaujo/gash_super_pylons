@@ -130,7 +130,7 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
             tag.putInt("xp_fluid_remainder", xp.remainder());
             tag.putString("xp_fluid_id", xp.fluidId());
         }
-        if (getEnergy() > 0) tag.putInt("energy", getEnergy());
+        if (getEnergy() > 0) tag.putLong("energy", getEnergy());
         if (!outputBuffer.isEmpty()) {
             ListTag harvest = new ListTag();
             for (ItemStack stack : outputBuffer) harvest.add(stack.save(registries));
@@ -175,7 +175,7 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
         loadFilter(filterEntries, filterData.getBoolean("allow_list"));
         loadFilterTags(filterData.getString("tags"));
         smeltFuel = Math.max(0, tag.getLong("smelt_fuel"));
-        loadSpecialtyAmounts(tag.getLong("experience"), tag.getInt("energy"));
+        loadSpecialtyAmounts(tag.getLong("experience"), tag.getLong("energy"));
         loadXpFluid(tag.getInt("xp_fluid_remainder"), tag.getString("xp_fluid_id"));
         outputBuffer.clear();
         ListTag harvest = tag.getList("harvest", Tag.TAG_COMPOUND);
@@ -637,8 +637,8 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
 
         @Override public boolean canReceive() { return (isEnergy() || isVoid()) && side != Direction.DOWN; }
         @Override public boolean canExtract() { return isEnergy() && !isVoid() && side != Direction.UP; }
-        @Override public int getEnergyStored() { return isEnergy() ? getAvailableEnergy() : 0; }
-        @Override public int getMaxEnergyStored() { return getEnergyCapacity(); }
+        @Override public int getEnergyStored() { return isEnergy() ? (int) Math.min(Integer.MAX_VALUE, getAvailableEnergy()) : 0; }
+        @Override public int getMaxEnergyStored() { return (int) Math.min(Integer.MAX_VALUE, getEnergyCapacity()); }
 
         @Override
         public int receiveEnergy(int amount, boolean simulate) {

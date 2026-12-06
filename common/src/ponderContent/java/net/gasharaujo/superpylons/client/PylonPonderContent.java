@@ -115,7 +115,7 @@ final class PylonPonderContent {
                 "Capacity multiplies item, fluid and XP storage by 2, 4, 8, 16 or 32. Tier VI gives unlimited capacity and bulk transfer.",
                 Action.HOLD, Focus.PYLON, null),
             new Step("energy_upgrade_1",
-                "Energy adds FE storage to any pylon, from 1 million to 2 billion FE. It can also charge a compatible item in the core.",
+                "Energy adds FE storage to any pylon, starting at 1 million FE with unlimited capacity at tier VI. It can also charge a compatible item in the core.",
                 Action.HOLD, Focus.PYLON, null)
         )),
         new Chapter("utility_field", "Utility: Work in the World",

@@ -153,7 +153,7 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
             output.putInt("xp_fluid_remainder", xp.remainder());
             output.putString("xp_fluid_id", xp.fluidId());
         }
-        if (getEnergy() > 0) output.putInt("energy", getEnergy());
+        if (getEnergy() > 0) output.putLong("energy", getEnergy());
         if (!outputBuffer.isEmpty()) output.store("harvest", ItemStack.CODEC.listOf(), outputBuffer);
         if (bulkProcessingOutput.count() > 0) {
             output.store("processing_output_item", ItemStack.CODEC, bulkProcessingOutput.displayItem());
@@ -189,7 +189,7 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
         loadFilter(filterEntries, filterData.getBooleanOr("allow_list", false));
         loadFilterTags(filterData.getStringOr("tags", ""));
         smeltFuel = Math.max(0, input.getLongOr("smelt_fuel", 0));
-        loadSpecialtyAmounts(input.getLongOr("experience", 0), input.getIntOr("energy", 0));
+        loadSpecialtyAmounts(input.getLongOr("experience", 0), input.getLongOr("energy", 0));
         loadXpFluid(input.getIntOr("xp_fluid_remainder", 0), input.getStringOr("xp_fluid_id", ""));
         outputBuffer.clear();
         outputBuffer.addAll(input.read("harvest", ItemStack.CODEC.listOf()).orElse(List.of()));

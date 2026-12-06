@@ -198,7 +198,7 @@
   "gash_super_pylons.ponder.modifiers.text_2": "Quantidade controla a produção por ciclo. Do tier 0 ao VI, os valores são 1, 2, 4, 8, 16, 32 e 64.",
   "gash_super_pylons.ponder.modifiers.text_3": "Alcance amplia a área nos três eixos, de 3 a 17 blocos por lado. No Dropper, soma um bloco de distância por tier.",
   "gash_super_pylons.ponder.modifiers.text_4": "Capacidade multiplica o estoque de itens, fluidos e XP por 2, 4, 8, 16 ou 32. O tier VI é ilimitado e ativa bulk.",
-  "gash_super_pylons.ponder.modifiers.text_5": "Energia adiciona de 1 milhão a 2 bilhões de FE a qualquer pylon. Também pode carregar um item compatível no núcleo.",
+  "gash_super_pylons.ponder.modifiers.text_5": "Energia adiciona armazenamento a partir de 1 milhão de FE a qualquer pylon, com capacidade ilimitada no tier VI. Também pode carregar um item compatível no núcleo.",
   "gash_super_pylons.ponder.utility_field.header": "Utilidades: trabalho no mundo",
   "gash_super_pylons.ponder.utility_field.text_1": "Fertilizer aplica ticks aleatórios nas plantas. Velocidade controla as tentativas e Quantidade controla o número de plantas.",
   "gash_super_pylons.ponder.utility_field.text_2": "Harvester colhe plantações maduras e derruba árvores inteiras. Planter usa sementes ou mudas guardadas para plantar dentro do Alcance.",

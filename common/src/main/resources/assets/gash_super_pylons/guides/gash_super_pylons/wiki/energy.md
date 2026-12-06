@@ -15,7 +15,7 @@ item_ids:
 
 # Energy Upgrade
 
-Adds Forge Energy storage from 1 million to 2 billion FE. It can charge a compatible item in the core and expose FE to adjacent machines.
+Adds Forge Energy storage starting at 1 million FE, with unlimited capacity at tier VI. It can charge a compatible item in the core and expose FE to adjacent machines.
 
 ## Recipes by tier
 

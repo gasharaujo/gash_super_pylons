@@ -15,7 +15,7 @@ item_ids:
 
 # Upgrade de Energia
 
-Adiciona armazenamento de energia de 1 milhão a 2 bilhões de FE. Carrega um item compatível no núcleo e expõe FE a máquinas adjacentes.
+Adiciona armazenamento a partir de 1 milhão de FE, com capacidade ilimitada no tier VI. Carrega um item compatível no núcleo e expõe FE a máquinas adjacentes.
 
 ## Receitas por nível
 

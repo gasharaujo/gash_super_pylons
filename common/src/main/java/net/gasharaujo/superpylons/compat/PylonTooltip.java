@@ -32,7 +32,7 @@ final class PylonTooltip {
                 case SPECIALTY -> upgrade == PylonUpgrade.DROPPER ?
                     Component.translatable("tooltip.gash_super_pylons.dropper_distance", name, pylon.dropDistance()) : name;
                 case ENERGY -> Component.translatable("tooltip.gash_super_pylons.transfer_info",
-                    name, upgrade.energyTransfer() == Integer.MAX_VALUE ? capacityLabel(Long.MAX_VALUE) : upgrade.energyTransfer());
+                    name, capacityLabel(upgrade.energyTransfer()));
                 default -> name;
             };
             if (upgrade == PylonUpgrade.SMELT && !furnace.isEmpty()) {
@@ -88,7 +88,7 @@ final class PylonTooltip {
         Component storage = primaryStorage(pylon);
         if (!pylon.isEnergy() || pylon.isVoid()) return storage;
         return Component.empty().append(storage).append(" | ").append(Component.translatable("tooltip.gash_super_pylons.energy",
-            amountLabel(pylon, pylon.getAvailableEnergy()), pylon.getEnergyCapacity()));
+            amountLabel(pylon, pylon.getAvailableEnergy()), capacityLabel(pylon.getEnergyCapacity())));
     }
 
     private static Component primaryStorage(PylonBlockEntityBase pylon) {

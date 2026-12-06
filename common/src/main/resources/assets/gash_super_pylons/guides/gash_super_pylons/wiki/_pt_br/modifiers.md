@@ -32,4 +32,4 @@ navigation:
 | III | 40.000.000 FE | 400.000 |
 | IV | 100.000.000 FE | 1.000.000 |
 | V | 400.000.000 FE | 4.000.000 |
-| VI | 2.000.000.000 FE | Ilimitada |
+| VI | Ilimitada | Ilimitada |

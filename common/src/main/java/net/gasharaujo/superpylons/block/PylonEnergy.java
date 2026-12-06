@@ -3,37 +3,37 @@ package net.gasharaujo.superpylons.block;
 import java.util.function.BooleanSupplier;
 
 final class PylonEnergy {
-    record State(int amount, long tick, int received, int sent) {}
+    record State(long amount, long tick, long received, long sent) {}
 
-    private int amount;
+    private long amount;
     private long tick = Long.MIN_VALUE;
-    private int received;
-    private int sent;
+    private long received;
+    private long sent;
     private final BooleanSupplier creative;
 
     PylonEnergy() { this(() -> false); }
     PylonEnergy(BooleanSupplier creative) { this.creative = creative; }
-    int available(int capacity) { return amount > 0 && creative.getAsBoolean() ? Math.max(amount, capacity) : amount; }
+    long available(long capacity) { return amount > 0 && creative.getAsBoolean() ? Math.max(amount, capacity) : amount; }
 
-    int amount() { return amount; }
+    long amount() { return amount; }
 
-    int limit(boolean input, int requested, int capacity, int rate, long now) {
-        int used = rate != Integer.MAX_VALUE && now == tick ? (input ? received : sent) : 0;
-        int available = input ? capacity - amount : available(capacity);
+    long limit(boolean input, long requested, long capacity, long rate, long now) {
+        long used = rate != Long.MAX_VALUE && now == tick ? (input ? received : sent) : 0;
+        long available = input ? capacity - amount : available(capacity);
         return Math.max(0, Math.min(requested, Math.min(available, rate - used)));
     }
 
-    void transfer(boolean input, int moved, long now) {
+    void transfer(boolean input, long moved, long now) {
         if (now != tick) {
             tick = now;
             received = 0;
             sent = 0;
         }
         if (input) {
-            received += Math.min(moved, Integer.MAX_VALUE - received);
+            received += Math.min(moved, Long.MAX_VALUE - received);
             amount += moved;
         } else {
-            sent += Math.min(moved, Integer.MAX_VALUE - sent);
+            sent += Math.min(moved, Long.MAX_VALUE - sent);
             if (!creative.getAsBoolean()) amount -= moved;
         }
     }

@@ -219,17 +219,19 @@ final class PylonUpgrade120Test {
     void energyWireTransfersAtTheTierRateAndRespectsStorage(MinecraftServer server) {
         server.executeBlocking(() -> {
             var level = testLevel(server);
-            int[] capacities = {1_000_000, 10_000_000, 40_000_000, 100_000_000, 400_000_000, 2_000_000_000};
-            int[] rates = {10_000, 100_000, 400_000, 1_000_000, 4_000_000, 2_000_000_000};
+            long[] capacities = {1_000_000, 10_000_000, 40_000_000, 100_000_000, 400_000_000, Long.MAX_VALUE};
+            int[] rates = {10_000, 100_000, 400_000, 1_000_000, 4_000_000, Integer.MAX_VALUE};
             for (int index = 0; index < rates.length; index++) {
                 var pos = new BlockPos(224 + index * 4, 128, 224);
                 String upgrade = "energy_upgrade_" + (index + 1);
                 var source = place(level, pos, false, upgrade);
                 var target = place(level, pos.east(2), false, upgrade);
-                int capacity = capacities[index];
+                long capacity = capacities[index];
+                boolean unlimited = capacity == Long.MAX_VALUE;
+                long startingEnergy = unlimited ? 4_000_000_000_000L : capacity;
                 int rate = rates[index];
                 assertEquals(capacity, source.getEnergyCapacity(), upgrade);
-                source.loadSpecialtyAmounts(0, capacity);
+                source.loadSpecialtyAmounts(0, startingEnergy);
                 assertEquals(rate, source.energyLimit(false, Integer.MAX_VALUE), upgrade);
                 assertEquals(rate, target.energyLimit(true, Integer.MAX_VALUE), upgrade);
                 var wire = new PylonWire(PylonWire.Type.ENERGY, target.getBlockPos(), target.wireId());
@@ -237,10 +239,11 @@ final class PylonUpgrade120Test {
 
                 source.tick(level);
 
-                assertEquals(rate, target.getEnergy(), upgrade);
-                assertEquals(capacity - rate, source.getEnergy(), upgrade);
+                long moved = unlimited ? startingEnergy : rate;
+                assertEquals(moved, target.getEnergy(), upgrade);
+                assertEquals(startingEnergy - moved, source.getEnergy(), upgrade);
                 assertEquals(0, source.energyLimit(false, Integer.MAX_VALUE), upgrade);
-                assertEquals(0, target.energyLimit(true, Integer.MAX_VALUE), upgrade);
+                assertEquals(unlimited ? Integer.MAX_VALUE : 0, target.energyLimit(true, Integer.MAX_VALUE), upgrade);
             }
         });
     }

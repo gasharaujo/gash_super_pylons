@@ -198,7 +198,7 @@
   "gash_super_pylons.ponder.modifiers.text_2": "Quantity controls output per cycle. At tiers 0 to VI the amounts are 1, 2, 4, 8, 16, 32 and 64.",
   "gash_super_pylons.ponder.modifiers.text_3": "Range grows the work area in all axes. It starts at 3 cubed and reaches 17 cubed. Dropper gains one block per tier.",
   "gash_super_pylons.ponder.modifiers.text_4": "Capacity multiplies item, fluid and XP storage by 2, 4, 8, 16 or 32. Tier VI gives unlimited capacity and bulk transfer.",
-  "gash_super_pylons.ponder.modifiers.text_5": "Energy adds FE storage to any pylon, from 1 million to 2 billion FE. It can also charge a compatible item in the core.",
+  "gash_super_pylons.ponder.modifiers.text_5": "Energy adds FE storage to any pylon, starting at 1 million FE with unlimited capacity at tier VI. It can also charge a compatible item in the core.",
   "gash_super_pylons.ponder.utility_field.header": "Utility: Work in the World",
   "gash_super_pylons.ponder.utility_field.text_1": "Fertilizer gives plants random ticks. Speed controls attempts and Quantity controls the number of plants.",
   "gash_super_pylons.ponder.utility_field.text_2": "Harvester gathers mature crops and fells whole trees. Planter uses stored seeds or saplings to plant within Range.",

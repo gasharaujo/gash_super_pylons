@@ -124,7 +124,7 @@ Os upgrades com receita também aparecem no JEI quando o mod está instalado.
 | III | 40.000.000 FE | 400.000 FE | 11×11×11 |
 | IV | 100.000.000 FE | 1.000.000 FE | 13×13×13 |
 | V | 400.000.000 FE | 4.000.000 FE | 15×15×15 |
-| VI | 2.000.000.000 FE | Ilimitada | 17×17×17 |
+| VI | Ilimitada | Ilimitada | 17×17×17 |
 
 - **Storage Downgrade I** limita o armazenamento de itens a uma pilha do item guardado. A receita usa uma Base de Upgrade e um sílex.
 - **Storage Downgrade II** limita o armazenamento a um item. A receita usa o Downgrade I e um sílex. Os dois tiers usam o mesmo slot dos upgrades de armazenamento.

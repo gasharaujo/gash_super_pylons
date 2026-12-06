@@ -57,7 +57,7 @@ public enum PylonUpgrade {
     ENERGY_3("energy_upgrade_3", Slot.ENERGY, 3, 40_000_000, null, null),
     ENERGY_4("energy_upgrade_4", Slot.ENERGY, 4, 100_000_000, null, null),
     ENERGY_5("energy_upgrade_5", Slot.ENERGY, 5, 400_000_000, null, null),
-    ENERGY_6("energy_upgrade_6", Slot.ENERGY, 6, 2_000_000_000, null, null),
+    ENERGY_6("energy_upgrade_6", Slot.ENERGY, 6, 0, null, null),
     FERTILIZER("fertilizer_upgrade", Slot.SPECIALTY, 1, 0, null, null),
     HARVESTER("harvester_upgrade", Slot.SPECIALTY, 1, 0, null, null),
     BREAK("break_upgrade", Slot.SPECIALTY, 1, 0, null, null),
@@ -170,14 +170,16 @@ public enum PylonUpgrade {
 
     public boolean isEnergy() { return slot == Slot.ENERGY; }
 
-    public int energyTransfer() {
+    public long energyCapacity() { return this == ENERGY_6 ? Long.MAX_VALUE : value; }
+
+    public long energyTransfer() {
         return switch (this) {
             case ENERGY_1 -> 10_000;
             case ENERGY_2 -> 100_000;
             case ENERGY_3 -> 400_000;
             case ENERGY_4 -> 1_000_000;
             case ENERGY_5 -> 4_000_000;
-            case ENERGY_6 -> Integer.MAX_VALUE;
+            case ENERGY_6 -> Long.MAX_VALUE;
             default -> 0;
         };
     }
