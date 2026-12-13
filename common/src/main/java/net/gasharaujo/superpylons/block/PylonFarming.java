@@ -126,12 +126,28 @@ final class PylonFarming {
         return null;
     }
 
-    static boolean isTreeLog(ServerLevel level, BlockPos pos, BlockState state) {
-        return PylonTreeChop.originalState(level, pos, state).is(BlockTags.LOGS);
+    static boolean isTreePart(ServerLevel level, BlockPos pos, BlockState state) {
+        BlockState original = PylonTreeChop.originalState(level, pos, state);
+        return original.is(BlockTags.LOGS) || isMangroveRoot(original);
     }
 
     private static BlockState treeState(ServerLevel level, BlockPos pos) {
         return PylonTreeChop.originalState(level, pos, level.getBlockState(pos));
+    }
+
+    private static boolean isMangroveRoot(BlockState state) {
+        return state.is(Blocks.MANGROVE_ROOTS) || state.is(Blocks.MUDDY_MANGROVE_ROOTS);
+    }
+
+    private static boolean isMangroveLog(BlockState state) {
+        return state.is(Blocks.MANGROVE_LOG) || state.is(Blocks.MANGROVE_WOOD) ||
+            state.is(Blocks.STRIPPED_MANGROVE_LOG) || state.is(Blocks.STRIPPED_MANGROVE_WOOD);
+    }
+
+    private static boolean connectsTreePart(BlockState part, BlockState neighbor, boolean atTrunkHeight) {
+        if (isMangroveRoot(part)) return isMangroveRoot(neighbor) || isMangroveLog(neighbor);
+        if (isMangroveRoot(neighbor)) return isMangroveLog(part);
+        return atTrunkHeight && neighbor.is(BlockTags.LOGS);
     }
 
     static List<BlockPos> tree(ServerLevel level, BlockPos root) {
@@ -142,7 +158,8 @@ final class PylonFarming {
         if (state.is(Blocks.WARPED_STEM)) {
             return hugeFungus(level, root, Blocks.WARPED_STEM, Blocks.WARPED_NYLIUM, Blocks.WARPED_WART_BLOCK);
         }
-        if (!state.is(BlockTags.LOGS) || treeState(level, root.below()).is(BlockTags.LOGS)) {
+        boolean startsAtMangroveRoot = isMangroveRoot(state);
+        if (!startsAtMangroveRoot && (!state.is(BlockTags.LOGS) || treeState(level, root.below()).is(BlockTags.LOGS))) {
             return List.of();
         }
         var tree = new ArrayList<BlockPos>();
@@ -150,18 +167,23 @@ final class PylonFarming {
         tree.add(root.immutable());
         found.add(root.immutable());
         for (int i = 0; i < tree.size(); i++) {
-            BlockPos log = tree.get(i);
-            for (BlockPos next : BlockPos.betweenClosed(log.offset(-1, -1, -1), log.offset(1, 1, 1))) {
-                if (next.getY() < root.getY() || !level.hasChunkAt(next) ||
-                    !treeState(level, next).is(BlockTags.LOGS) || !found.add(next.immutable())) continue;
+            BlockPos part = tree.get(i);
+            BlockState partState = treeState(level, part);
+            for (BlockPos next : BlockPos.betweenClosed(part.offset(-1, -1, -1), part.offset(1, 1, 1))) {
+                if (found.contains(next) || !level.hasChunkAt(next)) continue;
+                boolean atTrunkHeight = startsAtMangroveRoot || next.getY() >= root.getY();
+                if (!connectsTreePart(partState, treeState(level, next), atTrunkHeight)) continue;
                 if (tree.size() >= 256) return List.of();
-                tree.add(next.immutable());
+                BlockPos connected = next.immutable();
+                found.add(connected);
+                tree.add(connected);
             }
         }
-        int logs = tree.size();
+        int logsAndRoots = tree.size();
         for (int i = 0; i < tree.size(); i++) {
             BlockPos part = tree.get(i);
-            int distance = i < logs ? 0 : level.getBlockState(part).getValue(LeavesBlock.DISTANCE);
+            if (i < logsAndRoots && isMangroveRoot(treeState(level, part))) continue;
+            int distance = i < logsAndRoots ? 0 : level.getBlockState(part).getValue(LeavesBlock.DISTANCE);
             for (Direction direction : Direction.values()) {
                 BlockPos next = part.relative(direction);
                 if (!level.hasChunkAt(next)) continue;
@@ -172,7 +194,7 @@ final class PylonFarming {
                 tree.add(next);
             }
         }
-        return tree.size() == logs ? List.of() : tree;
+        return tree.size() == logsAndRoots ? List.of() : tree;
     }
 
     private static List<BlockPos> hugeFungus(ServerLevel level, BlockPos root, Block stem, Block soil, Block wart) {

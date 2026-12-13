@@ -2234,7 +2234,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         for (BlockPos pos : farmArea()) {
             if (!server.hasChunkAt(pos)) continue;
             BlockState state = server.getBlockState(pos);
-            if (PylonFarming.isTreeLog(server, pos, state) && harvestTree(server, automation, pos, output)) return;
+            if (PylonFarming.isTreePart(server, pos, state) && harvestTree(server, automation, pos, output)) return;
             if (!harvestCrops) continue;
             BlockEntity crop = state.hasBlockEntity() ? server.getBlockEntity(pos) : null;
             List<ItemStack> drops;
