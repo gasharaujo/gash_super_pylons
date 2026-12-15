@@ -31,7 +31,7 @@ public final class PylonPulverizing {
     private static final int[] BLAZE_POWDER_YIELD = {4, 4, 5, 5, 6, 6, 8};
     private static final int[] CERTAIN = {100, 100, 100, 100, 100, 100, 100};
     private static final Map<ResourceManager, List<Recipe>> RECIPES = new WeakHashMap<>();
-    private static final Map<ResourceManager, Map<Item, Recipe>> ORE_RECIPES = new WeakHashMap<>();
+    private static final Map<ResourceManager, Map<Item, Recipe>> BLOCK_RECIPES = new WeakHashMap<>();
 
     public record Result(ItemStack stack, int chance) {}
 
@@ -42,7 +42,7 @@ public final class PylonPulverizing {
 
     static List<Result> find(ServerLevel server, ItemStack input, int tier) {
         var minecraftServer = server.getServer();
-        return find(customRecipes(minecraftServer.getResourceManager()), oreRecipes(minecraftServer).get(input.getItem()),
+        return find(customRecipes(minecraftServer.getResourceManager()), blockRecipes(minecraftServer).get(input.getItem()),
             input, tier);
     }
 
@@ -98,24 +98,40 @@ public final class PylonPulverizing {
         return refined == null ? List.of() : dust(refined, item, 1);
     }
 
+    private static boolean isFlower(ItemStack input) {
+        return PylonItemRules.matches(input, "#minecraft:flowers") ||
+            PylonItemRules.matches(input, "#minecraft:small_flowers") ||
+            PylonItemRules.matches(input, "#minecraft:tall_flowers") ||
+            inCommonTag(input, "flowers");
+    }
+
     private static boolean isOre(ItemStack input, String path, List<String> tags) {
         return input.getItem() instanceof BlockItem && (path.endsWith("_ore") ||
             tags.contains("c:ores") || tags.contains("forge:ores") || material(tags, "ores") != null);
     }
 
-    private static synchronized Map<Item, Recipe> oreRecipes(MinecraftServer server) {
+    private static synchronized Map<Item, Recipe> blockRecipes(MinecraftServer server) {
         ServerLevel overworld = server.overworld();
         if (overworld == null) return Map.of();
         // A new resource manager after a datapack reload invalidates the simulated drops.
-        return ORE_RECIPES.computeIfAbsent(server.getResourceManager(), ignored -> simulateOres(overworld));
+        return BLOCK_RECIPES.computeIfAbsent(server.getResourceManager(), ignored -> simulateBlockRecipes(overworld));
     }
 
-    private static Map<Item, Recipe> simulateOres(ServerLevel level) {
+    private static Map<Item, Recipe> simulateBlockRecipes(ServerLevel level) {
         Map<Item, Recipe> recipes = new LinkedHashMap<>();
         for (Item item : BuiltInRegistries.ITEM) {
             if (!(item instanceof BlockItem blockItem) || item == Items.ANCIENT_DEBRIS) continue;
             ItemStack input = new ItemStack(item);
             var id = BuiltInRegistries.ITEM.getKey(item);
+            if (isFlower(input)) {
+                var dye = PylonUpgradePlatform.flowerDye(level, input);
+                if (!dye.isEmpty() && dye.getItem() instanceof net.minecraft.world.item.DyeItem) {
+                    int[] counts = java.util.Arrays.stream(ORE_YIELD).map(count -> count * dye.getCount()).toArray();
+                    recipes.put(item, new Recipe(id.toString(),
+                        List.of(new Output(PylonItemRules.itemId(dye), counts, CERTAIN))));
+                    continue;
+                }
+            }
             if (!isOre(input, id.getPath(), PylonItemRules.tags(input).toList())) continue;
 
             try {
@@ -218,7 +234,7 @@ public final class PylonPulverizing {
 
     public static List<Recipe> recipes(MinecraftServer server) {
         List<Recipe> recipes = new ArrayList<>(customRecipes(server.getResourceManager()));
-        recipes.addAll(oreRecipes(server).values());
+        recipes.addAll(blockRecipes(server).values());
         return recipes;
     }
 

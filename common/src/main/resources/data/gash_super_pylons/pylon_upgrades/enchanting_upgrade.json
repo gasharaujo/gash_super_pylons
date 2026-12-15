@@ -1,0 +1,8 @@
+{
+  "item": "gash_super_pylons:enchanting_upgrade",
+  "slot": "specialty",
+  "behavior": "gash_super_pylons:enchanting_upgrade",
+  "tier": 1,
+  "value": 0,
+  "multiplier": 1
+}

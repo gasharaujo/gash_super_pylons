@@ -1,0 +1,8 @@
+{
+  "item": "gash_super_pylons:insert_xp_upgrade",
+  "slot": "xp_transfer",
+  "behavior": "gash_super_pylons:insert_xp_upgrade",
+  "tier": 1,
+  "value": 0,
+  "multiplier": 1
+}

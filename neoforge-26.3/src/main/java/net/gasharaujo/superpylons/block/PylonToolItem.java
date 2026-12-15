@@ -30,7 +30,8 @@ public final class PylonToolItem extends Item {
     @Override
     public InteractionResult use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
-        if (kind.isWire() || hand != InteractionHand.MAIN_HAND || !player.isShiftKeyDown() || saved(stack).isEmpty()) {
+        if (kind.isWire() || hand != InteractionHand.MAIN_HAND || !player.isShiftKeyDown() || saved(stack).isEmpty() ||
+            kind == PylonToolActions.Kind.WRENCH && PylonToolActions.isDebugMode(saved(stack))) {
             return InteractionResult.PASS;
         }
         if (!level.isClientSide()) {

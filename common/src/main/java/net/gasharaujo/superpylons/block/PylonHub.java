@@ -54,6 +54,12 @@ final class PylonHub {
 
     int size() { return hub.isRemoved() ? 0 : links.size(); }
 
+    List<BlockPos> positions() {
+        if (!(hub.getLevel() instanceof ServerLevel level)) return List.of();
+        return links.stream().filter(link -> level.dimension().toString().equals(link.dimension()))
+            .limit(128).map(Link::pos).toList();
+    }
+
     SuperPylonBlockEntity target(int index) {
         if (index < 0 || index >= size() || !(hub.getLevel() instanceof ServerLevel origin)) return null;
         Link link = links.get(index);

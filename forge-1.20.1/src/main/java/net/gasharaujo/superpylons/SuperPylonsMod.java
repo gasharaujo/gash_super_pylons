@@ -166,6 +166,9 @@ public final class SuperPylonsMod {
     }
 
     private void enqueueIntegrations(InterModEnqueueEvent event) {
+        if (ModList.get().isLoaded("bibliomania") && ModList.get().isLoaded("mowlib")) {
+            net.gasharaujo.superpylons.compat.PylonReadingGlasses.register();
+        }
         if (ModList.get().isLoaded("treechop")) {
             PylonTreeChop.register((eventType, isHarvester) -> MinecraftForge.EVENT_BUS.addListener(
                 EventPriority.HIGHEST, false, eventType.asSubclass(Event.class), chop -> {

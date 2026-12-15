@@ -1,6 +1,8 @@
 package net.gasharaujo.superpylons;
 
 import net.gasharaujo.superpylons.block.PylonControlRequest;
+import net.gasharaujo.superpylons.block.PylonDebugView;
+import net.gasharaujo.superpylons.client.PylonDebugOverlay;
 import net.gasharaujo.superpylons.block.PylonCrushSync;
 import net.gasharaujo.superpylons.client.PylonCrushRecipes;
 import net.minecraft.server.level.ServerPlayer;
@@ -14,7 +16,7 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class PylonControls {
-    private static final String VERSION = "2";
+    private static final String VERSION = "3";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
         new ResourceLocation(SuperPylonsMod.MOD_ID, "controls"), () -> VERSION, VERSION::equals, VERSION::equals);
 
@@ -27,6 +29,9 @@ public final class PylonControls {
                 var sender = context.get().getSender();
                 if (sender != null) message.handle(sender);
             }).add();
+        CHANNEL.messageBuilder(PylonDebugView.class, 2, NetworkDirection.PLAY_TO_CLIENT)
+            .encoder(PylonDebugView::write).decoder(PylonDebugView::read)
+            .consumerMainThread((message, context) -> PylonDebugOverlay.receive(message)).add();
         CHANNEL.messageBuilder(PylonCrushSync.Chunk.class, 1, NetworkDirection.PLAY_TO_CLIENT)
             .encoder((message, buffer) -> {
                 buffer.writeVarInt(message.part());
@@ -50,6 +55,10 @@ public final class PylonControls {
         if (event.getUpdateCause() == TagsUpdatedEvent.UpdateCause.CLIENT_PACKET_RECEIVED) {
             PylonCrushRecipes.tagsUpdated();
         }
+    }
+
+    public static void showDebug(ServerPlayer viewer, PylonDebugView view) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> viewer), view);
     }
 
     public static void send(PylonControlRequest request) { CHANNEL.sendToServer(request); }

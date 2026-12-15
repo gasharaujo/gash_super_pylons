@@ -1,0 +1,8 @@
+{
+  "item": "gash_super_pylons:filter_upgrade",
+  "slot": "filter",
+  "behavior": "gash_super_pylons:filter_upgrade",
+  "tier": 1,
+  "value": 0,
+  "multiplier": 1
+}

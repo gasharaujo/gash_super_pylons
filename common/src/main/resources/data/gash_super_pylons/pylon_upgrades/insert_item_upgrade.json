@@ -1,0 +1,8 @@
+{
+  "item": "gash_super_pylons:insert_item_upgrade",
+  "slot": "item_transfer",
+  "behavior": "gash_super_pylons:insert_item_upgrade",
+  "tier": 1,
+  "value": 0,
+  "multiplier": 1
+}

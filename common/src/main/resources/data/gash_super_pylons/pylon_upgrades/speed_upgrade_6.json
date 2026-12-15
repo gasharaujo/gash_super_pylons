@@ -1,0 +1,8 @@
+{
+  "item": "gash_super_pylons:speed_upgrade_6",
+  "slot": "speed",
+  "behavior": "gash_super_pylons:speed_upgrade_6",
+  "tier": 6,
+  "value": 1,
+  "multiplier": 1
+}

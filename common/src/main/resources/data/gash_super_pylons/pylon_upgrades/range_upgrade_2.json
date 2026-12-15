@@ -1,0 +1,8 @@
+{
+  "item": "gash_super_pylons:range_upgrade_2",
+  "slot": "range",
+  "behavior": "gash_super_pylons:range_upgrade_2",
+  "tier": 2,
+  "value": 4,
+  "multiplier": 1
+}
