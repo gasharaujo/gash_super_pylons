@@ -1,0 +1,8 @@
+{
+  "item": "gash_super_pylons:redstone_level_upgrade",
+  "slot": "redstone_level",
+  "behavior": "gash_super_pylons:redstone_level_upgrade",
+  "tier": 1,
+  "value": 0,
+  "multiplier": 1
+}

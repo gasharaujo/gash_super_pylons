@@ -1,0 +1,8 @@
+{
+  "item": "minecraft:command_block",
+  "slot": "creative",
+  "behavior": "gash_super_pylons:creative_storage_upgrade",
+  "tier": 1,
+  "value": 0,
+  "multiplier": 1
+}

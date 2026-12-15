@@ -63,8 +63,11 @@ try {
             if ($Offline) {
                 $buildArguments += '--offline'
                 if ($entry.Scc) {
-                    $sccJar = Join-Path $env:USERPROFILE "curseforge\minecraft\Instances\$($entry.Instance)\mods\scc-1.6.5.jar"
-                    if (Test-Path -LiteralPath $sccJar) { $buildArguments += "-PsccJar=$sccJar" }
+                    $instanceMods = Join-Path $env:USERPROFILE "curseforge\minecraft\Instances\$($entry.Instance)\mods"
+                    $sccJar = Get-ChildItem -LiteralPath $instanceMods -Filter 'scc-*.jar' -File -ErrorAction SilentlyContinue |
+                        Where-Object { $_.BaseName -match '^scc-[\d.]+$' } |
+                        Sort-Object { [version]($_.BaseName.Substring(4)) } -Descending | Select-Object -First 1
+                    if ($sccJar) { $buildArguments += "-PsccJar=$($sccJar.FullName)" }
                 }
             }
             & '.\gradlew.bat' @buildArguments

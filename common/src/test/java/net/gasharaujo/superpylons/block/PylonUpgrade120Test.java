@@ -29,6 +29,44 @@ final class PylonUpgrade120Test {
         UUID.fromString("574fca67-909b-48f9-9804-c94866ca9257"), "PylonTest");
 
     @Test
+    void multipliesTheCraftingYieldOfSingleAndDoubleFlowers(MinecraftServer server) {
+        server.executeBlocking(() -> {
+            var level = testLevel(server);
+            int[] oreYields = {2, 2, 3, 3, 4, 4, 5};
+            var redDye = PylonItemRules.resolve("minecraft:red_dye", 1).getItem();
+            for (int tier = 0; tier <= 6; tier++) {
+                var poppy = PylonPulverizing.find(level, new ItemStack(Items.POPPY), tier);
+                var roseBush = PylonPulverizing.find(level, new ItemStack(Items.ROSE_BUSH), tier);
+                assertEquals(1, poppy.size());
+                assertEquals(1, roseBush.size());
+                assertTrue(poppy.getFirst().stack().is(redDye));
+                assertTrue(roseBush.getFirst().stack().is(redDye));
+                assertEquals(oreYields[tier], poppy.getFirst().stack().getCount());
+                assertEquals(2 * oreYields[tier], roseBush.getFirst().stack().getCount());
+            }
+        });
+    }
+
+    @Test
+    void readsTheMagnetRadiusFromDataForAllRangeTiers(MinecraftServer server) {
+        server.executeBlocking(() -> {
+            var level = testLevel(server);
+            var pos = new BlockPos(30, 128, 30);
+            var pylon = place(level, pos, false, "magnet_upgrade");
+            assertEquals(4, pylon.magnetRange());
+            for (int tier = 1; tier <= 6; tier++) {
+                pylon.loadUpgrades("magnet_upgrade,range_upgrade_" + tier);
+                assertEquals(4 * (tier + 2), pylon.magnetRange());
+                assertEquals(PylonUpgrade.MAGNET, pylon.getSpecialty());
+            }
+            String saved = pylon.saveUpgrades();
+            pylon.loadUpgrades(saved);
+            assertEquals(32, pylon.magnetRange());
+            assertEquals(saved, pylon.saveUpgrades());
+        });
+    }
+
+    @Test
     void redstoneReportsFullnessAndPausesWithoutChangingStoredItems(MinecraftServer server) {
         server.executeBlocking(() -> {
             var level = testLevel(server);

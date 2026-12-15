@@ -1,0 +1,9 @@
+{
+  "item": "gash_super_pylons:netherrack_generator_upgrade",
+  "slot": "generator",
+  "behavior": "gash_super_pylons:netherrack_generator_upgrade",
+  "tier": 1,
+  "value": 0,
+  "multiplier": 1,
+  "generated_item": "minecraft:netherrack"
+}

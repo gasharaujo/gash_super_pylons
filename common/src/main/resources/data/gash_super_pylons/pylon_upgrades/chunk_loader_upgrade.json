@@ -1,0 +1,8 @@
+{
+  "item": "gash_super_pylons:chunk_loader_upgrade",
+  "slot": "chunk_loader",
+  "behavior": "gash_super_pylons:chunk_loader_upgrade",
+  "tier": 1,
+  "value": 0,
+  "multiplier": 1
+}

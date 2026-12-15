@@ -135,6 +135,7 @@ Os upgrades com receita também aparecem no JEI quando o mod está instalado.
 - **Filter** abre com botão direito e as mãos vazias. Use um item no cursor ou arraste do JEI para preencher um dos 27 slots. Botão direito limpa o slot e botão do meio permite selecionar uma tag do item. O filtro começa em modo de bloqueio e pode alternar para permissão.
 - **Magnet** coleta itens caídos em uma área inicial de 3×3×3, com o pylon no centro. Começa com um item a cada 60 ticks e segue os valores de Speed, Quantity e Range. Os itens entram no armazenamento e seguem o filtro e a regra de correspondência exata.
 - **Smelt** usa receitas de fornalha. **Crush** tritura cobbles em cascalho, cascalho em areia e sílex, terracota em areia vermelha e pedras nas variantes quebradas disponíveis. Também processa blocos de minério e usa os pós equivalentes de `c:dust` quando disponíveis.
+- Flores com receita de um único ingrediente que produza corante também entram no Crush. A saída da receita é multiplicada por 2, 3, 4 ou 5 nos tiers Quantity 0, II, IV e VI. Por exemplo, uma roseira rende 4 corantes vermelhos no tier 0 e 10 no tier VI.
 - O **Crush** recupera quatro quartzos por bloco de quartzo, quatro fragmentos por bloco de ametista e quatro fragmentos correspondentes por bloco compactado de GeOre. Quantity aumenta a quantidade processada em cada ciclo, com o mesmo rendimento por bloco.
 - No Crush, o minério rende 2, 3, 4 ou 5 unidades do item obtido ao simular a quebra com uma picareta sem encantamentos, nos tiers Quantity 0, II, IV e VI. Se a quebra devolver o próprio bloco ou não soltar itens, o Crush não gera uma receita automática. Redstone e lápis-lazúli rendem seis vezes esse valor. Nos mesmos tiers, Ancient Debris rende 2, 3, 4 ou 6 Netherite Scraps e Blaze Rod rende 4, 5, 6 ou 8 Blaze Powder. Lingotes e gemas rendem um pó. Minério bruto rende 2, 4 ou 6 pós nos tiers 0, IV e VI. O tier intermediário mantém o rendimento do tier anterior.
 - O processamento envia os resultados para o inventário abaixo e funciona com geradores de itens quando existe uma receita para o produto gerado. Speed define o intervalo e Quantity define o máximo de itens processados por ciclo, com ou sem Super. Cada item custa 1.000 FE, consumidos primeiro do próprio pylon ou de um pylon Energy vizinho. Se não houver FE suficiente, gasta um uso da reserva de combustível ou busca combustível de um inventário lateral. Um carvão rende 8 usos. O saldo só diminui ao processar. Com Super, Speed VI e Quantity VI juntos, Smelt e Crush reagem a mudanças no estoque do pylon e no inventário de entrada. Quando os inventários aceitam movimentação em massa, as receitas com uma saída garantida processam o saldo disponível na mesma atualização. A quantidade depende da energia ou combustível e do espaço de saída.
@@ -164,7 +165,41 @@ O Crush aceita arquivos de datapack em `data/<namespace>/pulverizing/<id>.json`.
 - Shift + botão direito no ar limpa os dados da Copy Paste Tool, da Paint Tool e da Wrench no modo Vincular.
 - **Break** minera o bloco no lado de trabalho no intervalo do Speed. Usa uma picareta virtual de diamante por padrão. Shift + botão direito com uma ferramenta de mineração na mão principal instala a ferramenta real, com seus encantamentos e desgaste. Ela aparece na barra na ordem de remoção, logo depois do Super quando instalado. Quando ela é retirada ou quebra, a mineração volta a usar a picareta virtual. O Break guarda os drops iguais ao primeiro e deixa os demais no chão. Com o armazenamento cheio, a mineração pausa.
 
-### Wiki dentro do jogo
+### Upgrades por datapack
+
+Cada upgrade tem uma definição em `data/<namespace>/pylon_upgrades/<id>.json`. As definições dos upgrades originais ficam em `data/gash_super_pylons/pylon_upgrades`. Use o mesmo caminho em um datapack de prioridade maior para substituir uma definição, ou use `{"disabled":true}` para desativá-la. Depois de editar, use `/reload`. Um upgrade desativado fica inativo no pylon e seu item pode ser retirado, sujeito às regras de esvaziamento do pylon.
+
+O datapack vincula um item existente a um upgrade. Este exemplo instala um gerador de fragmentos de ametista ao clicar com sílex. A função é executada no centro do pylon, com o nível de permissão 2.
+
+```json
+{
+  "item": "minecraft:flint",
+  "slot": "generator",
+  "tier": 1,
+  "generated_item": "minecraft:amethyst_shard",
+  "function": "meu_pack:efeito_do_gerador",
+  "interval": 40,
+  "parameters": {"output": 3}
+}
+```
+
+- `behavior` aceita o ID de um comportamento do mod base no mesmo slot, como `gash_super_pylons:magnet_upgrade`. Consulte os arquivos originais para ver os slots, os comportamentos e seus valores. Use `generated_fluid` para definir o fluido de um gerador.
+- `function` aceita o ID de uma função `.mcfunction`. `action` aceita o ID de uma rotina Java registrada por um addon com `PylonUpgradeData.registerAction(id, callback)`. O callback recebe o nível, o pylon e a definição. Sem `interval`, a rotina usa o intervalo de Speed. A função e a rotina são executadas quando o pylon está ativo.
+- `config/gash-super-pylons-upgrades.json` aceita sobrescritas por ID para `value`, `multiplier`, `interval` e `parameters`. As chaves omitidas usam os valores do datapack. Recarregue os datapacks para aplicar as mudanças. Speed usa ticks, Quantity usa itens por ciclo, Range usa blocos, Storage usa o multiplicador da capacidade base e Energy usa FE. Consulte a definição do upgrade para parâmetros como `output`, `transfer` e `radius`.
+
+```json
+{
+  "gash_super_pylons:magnet_upgrade": {"multiplier": 4},
+  "gash_super_pylons:speed_upgrade_1": {"value": 32},
+  "meu_pack:gerador_de_ametista": {"parameters": {"output": 6}}
+}
+```
+
+A Chave alterna entre Vincular, Direção e Debug. No modo Debug, clique no pylon para ver o bloco de trabalho contornado nos eixos RGB, as ligações roxas com os auxiliares e o alcance em linhas amarelas e ciano. Clique no mesmo pylon para fechar a visualização ou em outro para inspecioná-lo. O ímã usa por padrão quatro vezes o raio normal, do nível base ao Range VI.
+
+Com Bibliomania e MowLib instalados, os Reading Glasses mostram os upgrades e o estado do pylon ao apontar para ele. A integração é opcional.
+
+## Wiki dentro do jogo
 
 Com GuideME instalado, abra a wiki pelo atalho de guia ao apontar para um Super Pylon no inventário. Também é possível pegar o livro com `/guideme give @s gash_super_pylons:wiki`. A wiki tem capítulos sobre o pylon, geradores, modificadores, utilidades, automação, cabos e ferramentas, em português e inglês. Com Ponder compatível instalado, use a tecla indicada no tooltip do pylon ou de um item do mod para abrir as cenas nas três versões.
 

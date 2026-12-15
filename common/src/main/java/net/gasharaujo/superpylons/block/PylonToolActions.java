@@ -1,18 +1,20 @@
 package net.gasharaujo.superpylons.block;
 
 import java.util.function.Consumer;
-import net.gasharaujo.superpylons.SuperPylonsMod;
+import net.gasharaujo.superpylons.PylonControls;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 
 public final class PylonToolActions {
     private static final String DIRECTION_MODE = "direction:";
+    private static final String DEBUG_MODE = "debug";
 
     public enum Kind {
         PAINT(null), COPY(null), WRENCH(null), ENERGY(PylonWire.Type.ENERGY), ITEM(PylonWire.Type.ITEM),
@@ -52,6 +54,8 @@ public final class PylonToolActions {
                     Direction direction = wrenchDirection(saved);
                     pylon.setWorkDirection(direction);
                     player.sendSystemMessage(Component.translatable("message.gash_super_pylons.work_direction", directionLabel(direction)));
+                } else if (isDebugMode(saved)) {
+                    if (player instanceof ServerPlayer viewer) PylonControls.showDebug(viewer, PylonDebugView.capture(pylon));
                 } else {
                     useWrench(pylon, player, level, saved, save);
                 }
@@ -62,6 +66,12 @@ public final class PylonToolActions {
 
     static boolean isDirectionMode(String saved) { return saved.startsWith(DIRECTION_MODE); }
 
+    public static boolean isDebugMode(String saved) { return DEBUG_MODE.equals(saved); }
+
+    private static String mode(String saved) {
+        return isDebugMode(saved) ? "debug" : isDirectionMode(saved) ? "direction" : "bind";
+    }
+
     private static Direction wrenchDirection(String saved) {
         String id = saved.substring(DIRECTION_MODE.length());
         for (Direction direction : Direction.values()) {
@@ -71,9 +81,10 @@ public final class PylonToolActions {
     }
 
     static String toggleWrenchMode(String saved, Player player) {
-        boolean bind = isDirectionMode(saved);
-        player.sendSystemMessage(Component.translatable("tooltip.gash_super_pylons.wrench_mode." + (bind ? "bind" : "direction")));
-        return bind ? "" : DIRECTION_MODE + Direction.DOWN.getSerializedName();
+        String next = isDebugMode(saved) ? "" : isDirectionMode(saved) ? DEBUG_MODE :
+            DIRECTION_MODE + Direction.DOWN.getSerializedName();
+        player.sendSystemMessage(Component.translatable("tooltip.gash_super_pylons.wrench_mode." + mode(next)));
+        return next;
     }
 
     static String cycleWrenchDirection(String saved, Player player) {
@@ -141,7 +152,8 @@ public final class PylonToolActions {
     static void tooltip(Kind kind, String saved, Consumer<Component> lines) {
         if (kind == Kind.WRENCH) {
             boolean direction = isDirectionMode(saved);
-            lines.accept(Component.translatable("tooltip.gash_super_pylons.wrench_mode." + (direction ? "direction" : "bind")));
+            lines.accept(Component.translatable("tooltip.gash_super_pylons.wrench_mode." + mode(saved)));
+            if (isDebugMode(saved)) return;
             if (direction) {
                 lines.accept(Component.translatable("tooltip.gash_super_pylons.wrench_direction", directionLabel(wrenchDirection(saved))));
                 return;
@@ -154,8 +166,8 @@ public final class PylonToolActions {
                 lines.accept(Component.translatable("tooltip.gash_super_pylons.setup"));
                 if (saved.equals("-")) lines.accept(Component.translatable("tooltip.gash_super_pylons.setup_empty"));
                 for (String id : saved.split(",")) {
-                    PylonUpgrade upgrade = PylonUpgrade.byId(id);
-                    if (upgrade != null) lines.accept(new ItemStack(SuperPylonsMod.UPGRADES.get(upgrade).get()).getHoverName());
+                    var upgrade = PylonUpgradeData.read(id);
+                    if (upgrade != null) lines.accept(upgrade.snapshot().stack().getHoverName());
                 }
             }
             default -> {

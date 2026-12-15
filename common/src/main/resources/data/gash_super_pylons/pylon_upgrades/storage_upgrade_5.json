@@ -1,0 +1,8 @@
+{
+  "item": "gash_super_pylons:storage_upgrade_5",
+  "slot": "storage",
+  "behavior": "gash_super_pylons:storage_upgrade_5",
+  "tier": 5,
+  "value": 32,
+  "multiplier": 1
+}

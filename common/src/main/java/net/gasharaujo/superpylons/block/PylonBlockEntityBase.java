@@ -15,6 +15,8 @@ import java.util.function.IntBinaryOperator;
 import java.util.function.IntUnaryOperator;
 import java.util.stream.Collectors;
 import net.gasharaujo.superpylons.SuperPylonsMod;
+import net.gasharaujo.superpylons.block.PylonUpgradeData.Definition;
+import net.gasharaujo.superpylons.block.PylonUpgradeData.Installed;
 import net.gasharaujo.superpylons.compat.PylonAgriCraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -94,7 +96,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     private final List<ItemStack> shelves = new ArrayList<>();
     private String workshopStatus = "connections";
     private long workshopCost;
-    private final EnumMap<PylonUpgrade.Slot, PylonUpgrade> upgrades = new EnumMap<>(PylonUpgrade.Slot.class);
+    private final EnumMap<PylonUpgrade.Slot, Installed> upgrades = new EnumMap<>(PylonUpgrade.Slot.class);
     private long experience;
     private int experienceRemainder;
     private String experienceFluid = "";
@@ -117,8 +119,8 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     public boolean isHub() { return getBlockState().is(SuperPylonsMod.PYLON_HUB.get()); }
 
     public int hubRange() {
-        PylonUpgrade range = upgrades.get(PylonUpgrade.Slot.RANGE);
-        return 16 * (1 + (range == null ? 0 : range.tier()));
+        Definition range = getUpgradeDefinition(PylonUpgrade.Slot.RANGE);
+        return range == null ? 16 : range.parameter("hub_radius", 16 * (1 + range.tier()));
     }
 
     protected PylonHub hub() { return hub; }
@@ -131,12 +133,12 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         hub.load(links);
     }
 
-    private static boolean hubUpgrade(PylonUpgrade upgrade) {
-        return upgrade.slot() == PylonUpgrade.Slot.RANGE || upgrade == PylonUpgrade.SUPER;
+    private static boolean hubUpgrade(Definition upgrade) {
+        return upgrade.slot() == PylonUpgrade.Slot.RANGE || upgrade.behavior() == PylonUpgrade.SUPER;
     }
 
-    public boolean isCreativeStorage() { return upgrades.containsKey(PylonUpgrade.Slot.CREATIVE); }
-    public boolean hasBulkTransfer() { return upgrades.get(PylonUpgrade.Slot.STORAGE) == PylonUpgrade.STORAGE_6; }
+    public boolean isCreativeStorage() { return (getUpgrade(PylonUpgrade.Slot.CREATIVE) != null); }
+    public boolean hasBulkTransfer() { return storageCapacity(1) == Long.MAX_VALUE; }
     public long getAvailableItemCount() { return contents.available(); }
     public int getAvailableEnergy() { return (int) Math.min(Integer.MAX_VALUE, getAvailableEnergyLong()); }
     public long getAvailableEnergyLong() { return energy.available(getEnergyCapacityLong()); }
@@ -154,23 +156,23 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     }
 
     private long itemCapacity(int stackSize) {
-        return isWorkshop() ? 1 : PylonUpgrade.itemCapacity(upgrades.get(PylonUpgrade.Slot.STORAGE), stackSize);
+        return isWorkshop() ? 1 : itemCapacity(getUpgradeDefinition(PylonUpgrade.Slot.STORAGE), stackSize);
     }
 
-    public PylonUpgrade getGenerator() { return upgrades.get(PylonUpgrade.Slot.GENERATOR); }
-    public PylonUpgrade getSpecialty() { return upgrades.get(PylonUpgrade.Slot.SPECIALTY); }
-    public PylonUpgrade getProcessing() { return upgrades.get(PylonUpgrade.Slot.PROCESSING); }
+    public PylonUpgrade getGenerator() { return getUpgrade(PylonUpgrade.Slot.GENERATOR); }
+    public PylonUpgrade getSpecialty() { return getUpgrade(PylonUpgrade.Slot.SPECIALTY); }
+    public PylonUpgrade getProcessing() { return getUpgrade(PylonUpgrade.Slot.PROCESSING); }
     public boolean canUseProcessingCalculator() {
         return !isHub() && !isVoid() && getProcessing() != null &&
             getSpecialty() != PylonUpgrade.GRINDSTONE && hasItemStorage();
     }
 
     public int processingQuantityTier() {
-        PylonUpgrade quantity = upgrades.get(PylonUpgrade.Slot.QUANTITY);
+        Definition quantity = getUpgradeDefinition(PylonUpgrade.Slot.QUANTITY);
         return quantity == null ? 0 : quantity.tier();
     }
     public double getFuelUses() { return (double) smeltFuel / FURNACE_TICKS_PER_ITEM; }
-    public boolean hasSuperUpgrade() { return upgrades.containsKey(PylonUpgrade.Slot.SUPER); }
+    public boolean hasSuperUpgrade() { return (getUpgrade(PylonUpgrade.Slot.SUPER) != null); }
 
     public List<ItemStack> getShelfItems() { return shelves.stream().map(ItemStack::copy).toList(); }
     public String getWorkshopStatus() { return contents.isWorkshopOutput() ? "complete" : workshopStatus; }
@@ -178,12 +180,12 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         return contents.isWorkshopOutput() || workshopStatus.equals("xp") ? workshopCost : 0;
     }
     public int getEnchantmentPower() {
-        PylonUpgrade capacity = upgrades.get(PylonUpgrade.Slot.STORAGE);
-        return capacity == null || capacity.isStorageDowngrade() ? 1 : capacity.tier() == 6 ? 100 : capacity.tier() * 10;
+        Definition capacity = getUpgradeDefinition(PylonUpgrade.Slot.STORAGE);
+        return capacity == null || capacity.behavior() != null && capacity.behavior().isStorageDowngrade() ? 1 : capacity.tier() == 6 ? 100 : capacity.tier() * 10;
     }
     public int getMinimumEnchantments() {
         if (!hasSuperUpgrade()) return 1;
-        PylonUpgrade quantity = upgrades.get(PylonUpgrade.Slot.QUANTITY);
+        Definition quantity = getUpgradeDefinition(PylonUpgrade.Slot.QUANTITY);
         return quantity == null ? 1 : quantity.tier() + 1;
     }
 
@@ -207,12 +209,59 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     }
 
     public int dropDistance() {
-        PylonUpgrade range = upgrades.get(PylonUpgrade.Slot.RANGE);
-        return range == null ? 1 : range.tier() + 1;
+        Definition range = getUpgradeDefinition(PylonUpgrade.Slot.RANGE);
+        return range == null ? 1 : Math.max(1, Math.min(64, range.parameter("drop_distance", range.tier() + 1)));
+    }
+
+    public Definition getUpgradeDefinition(PylonUpgrade.Slot slot) {
+        var installed = upgrades.get(slot);
+        return installed == null ? null : installed.active(level);
+    }
+
+    public PylonUpgrade getUpgrade(PylonUpgrade.Slot slot) {
+        var definition = getUpgradeDefinition(slot);
+        return definition == null ? null : definition.behavior();
+    }
+
+    public boolean hasUpgradeSlot(PylonUpgrade.Slot slot) { return upgrades.containsKey(slot); }
+    public boolean hasAnyUpgrades() { return !upgrades.isEmpty(); }
+
+    public List<Definition> getInstalledUpgradeDefinitions() {
+        return upgrades.values().stream().map(upgrade -> upgrade.active(level)).filter(java.util.Objects::nonNull).toList();
     }
 
     public List<PylonUpgrade> getInstalledUpgrades() {
-        return List.copyOf(upgrades.values());
+        return getInstalledUpgradeDefinitions().stream().map(Definition::behavior).filter(java.util.Objects::nonNull).toList();
+    }
+
+    public int upgradeValue(PylonUpgrade.Slot slot, int fallback, int min, int max) {
+        var definition = getUpgradeDefinition(slot);
+        return definition == null ? fallback : definition.scaledValue(min, max);
+    }
+
+    public List<BlockPos> debugAuxiliaries() {
+        if (isHub()) return hub.positions();
+        return auxiliaries.stream().map(Auxiliary::pos).toList();
+    }
+
+    public long storageCapacity(int base) {
+        return storageCapacity(base, getUpgradeDefinition(PylonUpgrade.Slot.STORAGE));
+    }
+
+    public static long storageCapacity(int base, Definition storage) {
+        if (storage == null) return base;
+        var behavior = storage.behavior();
+        if (storage.parameter("unlimited", behavior == PylonUpgrade.STORAGE_6 ? 1 : 0) != 0) return Long.MAX_VALUE;
+        if (behavior != null && behavior.isStorageDowngrade()) return base;
+        return (long) base * storage.scaledValue(1, Integer.MAX_VALUE);
+    }
+
+    private static long itemCapacity(Definition storage, int stackSize) {
+        if (storage != null && storage.behavior() == PylonUpgrade.STORAGE_DOWNGRADE_1)
+            return storage.scaled(storage.value() == 0 ? stackSize : storage.value(), 1, Integer.MAX_VALUE);
+        if (storage != null && storage.behavior() == PylonUpgrade.STORAGE_DOWNGRADE_2)
+            return storage.scaled(Math.max(1, storage.value()), 1, Integer.MAX_VALUE);
+        return storageCapacity(PylonContents.CAPACITY, storage);
     }
 
     public ItemStack getBreakTool() { return breakTool.copy(); }
@@ -260,13 +309,18 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
 
     protected int forcedRadius() { return forcedRadius; }
 
+    public int chunkLoadingRange() {
+        var upgrade = getUpgradeDefinition(PylonUpgrade.Slot.CHUNK_LOADER);
+        return upgrade == null ? 0 : upgrade.scaled(upgrade.parameter("radius", range()), 1, 8);
+    }
+
     protected void loadForcedRadius(int radius) { forcedRadius = Math.max(0, Math.min(8, radius)); }
 
     protected abstract void forceChunk(ServerLevel server, int x, int z, boolean add);
 
     private void updateChunkLoading() {
         if (level instanceof ServerLevel server) {
-            updateChunkLoading(server, !automationPaused() && upgrades.containsKey(PylonUpgrade.Slot.CHUNK_LOADER) ? range() : 0);
+            updateChunkLoading(server, automationPaused() ? 0 : chunkLoadingRange());
         }
     }
 
@@ -687,7 +741,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         };
     }
 
-    public boolean hasFilter() { return upgrades.containsKey(PylonUpgrade.Slot.FILTER); }
+    public boolean hasFilter() { return (getUpgrade(PylonUpgrade.Slot.FILTER) != null); }
 
     protected NonNullList<ItemStack> filterItems() {
         NonNullList<ItemStack> entries = NonNullList.withSize(FILTER_SIZE, ItemStack.EMPTY);
@@ -744,7 +798,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         if (isHub()) return hub.experience(true);
         if (isVoid()) return Long.MAX_VALUE;
         return getSpecialty() == PylonUpgrade.XP_TANK ?
-            PylonUpgrade.storageCapacity(BASE_XP_CAPACITY, upgrades.get(PylonUpgrade.Slot.STORAGE)) : 0;
+            storageCapacity(BASE_XP_CAPACITY) : 0;
     }
 
     public boolean isXpTank() { return getSpecialty() == PylonUpgrade.XP_TANK; }
@@ -856,15 +910,15 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         }
         return amount == 0 || capacity == 0 ? 0 : 1 + (int) Math.floor(14 * Math.min(1, (double) amount / capacity));
     }
-    public boolean hasRedstoneLevel() { return upgrades.containsKey(PylonUpgrade.Slot.REDSTONE_LEVEL); }
+    public boolean hasRedstoneLevel() { return (getUpgrade(PylonUpgrade.Slot.REDSTONE_LEVEL) != null); }
 
     public int redstoneSignal(Direction side) {
-        if (upgrades.containsKey(PylonUpgrade.Slot.REDSTONE) && side != workDirection) return 0;
+        if ((getUpgrade(PylonUpgrade.Slot.REDSTONE) != null) && side != workDirection) return 0;
         return Math.max(0, lastRedstoneSignal);
     }
 
     private boolean automationPaused() {
-        if (!upgrades.containsKey(PylonUpgrade.Slot.REDSTONE) || level == null) return false;
+        if (!(getUpgrade(PylonUpgrade.Slot.REDSTONE) != null) || level == null) return false;
         if (!hasRedstoneLevel()) return level.hasNeighborSignal(worldPosition);
         for (Direction side : Direction.values()) {
             if (side != workDirection && level.getSignal(worldPosition.relative(side), side) > 0) return true;
@@ -892,18 +946,30 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
 
     protected abstract void notifyRedstoneNeighbors(ServerLevel server);
 
-    public boolean isEnergy() { return upgrades.containsKey(PylonUpgrade.Slot.ENERGY); }
+    public boolean isEnergy() { return getUpgradeDefinition(PylonUpgrade.Slot.ENERGY) != null; }
     public int getEnergy() { return (int) Math.min(Integer.MAX_VALUE, getStoredEnergyLong()); }
     public long getStoredEnergyLong() { return energy.amount(); }
 
     public int getEnergyCapacity() {
         if (isVoid()) return Integer.MAX_VALUE;
-        PylonUpgrade upgrade = upgrades.get(PylonUpgrade.Slot.ENERGY);
-        return upgrade == null ? 0 : (int) Math.min(Integer.MAX_VALUE, upgrade.energyCapacity());
+        return (int) Math.min(Integer.MAX_VALUE, energyCapacity(getUpgradeDefinition(PylonUpgrade.Slot.ENERGY)));
     }
 
     public long getEnergyCapacityLong() {
-        return upgrades.get(PylonUpgrade.Slot.ENERGY) == PylonUpgrade.ENERGY_6 ? Long.MAX_VALUE : getEnergyCapacity();
+        return energyCapacity(getUpgradeDefinition(PylonUpgrade.Slot.ENERGY)) == Long.MAX_VALUE ? Long.MAX_VALUE : getEnergyCapacity();
+    }
+
+    private static long energyCapacity(Definition upgrade) {
+        if (upgrade == null) return 0;
+        return upgrade.parameter("unlimited", upgrade.behavior() == PylonUpgrade.ENERGY_6 ? 1 : 0) != 0 ?
+            Long.MAX_VALUE : upgrade.scaledValue(0, Integer.MAX_VALUE);
+    }
+
+    public int getEnergyTransferRate() {
+        Definition upgrade = getUpgradeDefinition(PylonUpgrade.Slot.ENERGY);
+        if (upgrade == null) return 0;
+        int fallback = upgrade.behavior() == null ? upgrade.value() : upgrade.behavior().energyTransfer();
+        return upgrade.scaled(upgrade.parameter("transfer", fallback), 0, Integer.MAX_VALUE);
     }
 
     protected void loadSpecialtyAmounts(long savedExperience, int savedEnergy) {
@@ -911,8 +977,8 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     }
 
     protected void loadSpecialtyAmounts(long savedExperience, long savedEnergy) {
-        experience = getSpecialty() == PylonUpgrade.XP_TANK ? Math.max(0, savedExperience) : 0;
-        energy.restore(new PylonEnergy.State(Math.max(0, Math.min(getEnergyCapacityLong(), savedEnergy)),
+        experience = Math.max(0, savedExperience);
+        energy.restore(new PylonEnergy.State(Math.max(0, savedEnergy),
             Long.MIN_VALUE, 0, 0));
     }
 
@@ -920,14 +986,13 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         if (!(level instanceof ServerLevel) || isRemoved() || requested <= 0) return 0;
         if (isVoid()) return input ? requested : 0;
         if (!isEnergy()) return 0;
-        // The Generators addon redirects this rate lookup and extends getEnergyCapacity().
-        int rate = hasBulkTransfer() ? Integer.MAX_VALUE : upgrades.get(PylonUpgrade.Slot.ENERGY).energyTransfer();
+        int rate = hasBulkTransfer() ? Integer.MAX_VALUE : getEnergyTransferRate();
         return (int) energy.limit(input, requested, getEnergyCapacityLong(),
             rate == Integer.MAX_VALUE ? Long.MAX_VALUE : rate, level.getGameTime());
     }
 
     private long energyLimitLong(boolean input, long requested) {
-        if (requested <= Integer.MAX_VALUE || upgrades.get(PylonUpgrade.Slot.ENERGY) != PylonUpgrade.ENERGY_6) {
+        if (requested <= Integer.MAX_VALUE || getEnergyCapacityLong() != Long.MAX_VALUE) {
             return energyLimit(input, (int) Math.min(Integer.MAX_VALUE, requested));
         }
         if (!(level instanceof ServerLevel) || isRemoved()) return 0;
@@ -940,22 +1005,22 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     }
 
     public boolean isTank() {
-        PylonUpgrade generator = getGenerator();
+        Definition generator = getUpgradeDefinition(PylonUpgrade.Slot.GENERATOR);
         PylonUpgrade specialty = getSpecialty();
-        return specialty != null && specialty.storesFluid() || generator != null && generator.generatesFluid();
+        return specialty != null && specialty.storesFluid() || generator != null && generator.makesFluid();
     }
 
     public long getFluidCapacity() {
         if (isVoid()) return Long.MAX_VALUE;
-        return isTank() ? PylonUpgrade.storageCapacity(BASE_FLUID_CAPACITY_MB, upgrades.get(PylonUpgrade.Slot.STORAGE)) : 0;
+        return isTank() ? storageCapacity(BASE_FLUID_CAPACITY_MB) : 0;
     }
 
     public boolean canFillFluid(Fluid fluid) {
         if (isVoid()) return fluid != Fluids.EMPTY;
-        PylonUpgrade generator = getGenerator();
+        Definition generator = getUpgradeDefinition(PylonUpgrade.Slot.GENERATOR);
         PylonUpgrade specialty = getSpecialty();
         return fluid != Fluids.EMPTY && (specialty != null && specialty.storesFluid() ||
-            generator != null && generator.generatesFluid() && generator.generatedFluid() == fluid);
+            generator != null && generator.fluid() == fluid);
     }
 
     public abstract long getFluidAmount();
@@ -1121,7 +1186,8 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     }
 
     protected boolean canStoreItem(ItemStack input) {
-        if (isRemoved() || input.isEmpty() || input.is(Items.COMMAND_BLOCK) || input.getItem() instanceof PylonUpgradeItem || PylonItemRules.isModifier(input) ||
+        if (isRemoved() || input.isEmpty() || input.is(Items.COMMAND_BLOCK) || input.getItem() instanceof PylonUpgradeItem ||
+            PylonUpgradeData.forItem(level, input) != null || PylonItemRules.isModifier(input) ||
             (!hasItemStorage() && !isVoid()) || !allowsItem(input)) return false;
         if (automationPaused()) return true;
         if (getSpecialty() == PylonUpgrade.PLANTER) return PylonFarming.canPlant(input);
@@ -1143,10 +1209,11 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     public boolean use(Player player, InteractionHand hand) {
         if (player.isSpectator()) return false;
         ItemStack held = player.getItemInHand(hand);
+        var definition = PylonUpgradeData.forItem(level, held);
         if (isHub()) {
             if (held.getItem() instanceof PylonToolItem tool) return tool.applyTo(this, player, hand);
-            if (held.getItem() instanceof PylonUpgradeItem upgrade) {
-                if (level instanceof ServerLevel) install(player, held, upgrade.upgrade());
+            if (held.getItem() instanceof PylonUpgradeItem || definition != null) {
+                if (level instanceof ServerLevel) installFromItem(player, held, definition);
                 return true;
             }
             if (hand != InteractionHand.MAIN_HAND || !held.isEmpty()) return false;
@@ -1165,12 +1232,9 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
             }
             return true;
         }
-        if (held.is(Items.COMMAND_BLOCK)) {
-            if (level instanceof ServerLevel) install(player, held, PylonUpgrade.CREATIVE_STORAGE);
-            return true;
-        }
-        if (held.getItem() instanceof PylonUpgradeItem upgrade) {
-            if (level instanceof ServerLevel) install(player, held, upgrade.upgrade());
+        if (held.is(Items.COMMAND_BLOCK) || held.getItem() instanceof PylonUpgradeItem ||
+            definition != null && definition.addon().isEmpty()) {
+            if (level instanceof ServerLevel) installFromItem(player, held, definition);
             return true;
         }
         if (held.getItem() instanceof PylonToolItem tool) return tool.applyTo(this, player, hand);
@@ -1240,69 +1304,96 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         return true;
     }
 
-    private void install(Player player, ItemStack held, PylonUpgrade next) {
+    private void installFromItem(Player player, ItemStack held, Definition next) {
+        if (next == null || !next.addon().isEmpty()) {
+            warn(player, "upgrade_disabled");
+            return;
+        }
+        install(player, held, next);
+    }
+
+    private void install(Player player, ItemStack held, Definition next) {
         if (isHub() && !hubUpgrade(next)) {
             warn(player, "hub_upgrade");
             return;
         }
-        PylonUpgrade previous = upgrades.get(next.slot());
+        Installed entry = upgrades.get(next.slot());
+        Definition previous = entry == null ? null : entry.snapshot();
+        PylonUpgrade behavior = next.behavior();
+        PylonUpgrade previousBehavior = previous == null ? null : previous.behavior();
         if (previous != null && (previous.tier() >= next.tier() ||
-            previous.isStorageDowngrade() != next.isStorageDowngrade())) {
+            isStorageDowngrade(previousBehavior) != isStorageDowngrade(behavior))) {
             warn(player, "upgrade_slot_occupied");
             return;
         }
-        if (next.isStorageDowngrade() && getStoredCount() > PylonUpgrade.itemCapacity(next, contents.stackLimit())) {
+        if (next.slot() == PylonUpgrade.Slot.STORAGE &&
+            (getStoredCount() > itemCapacity(next, contents.stackLimit()) ||
+                getFluidAmount() > storageCapacity(BASE_FLUID_CAPACITY_MB, next) ||
+                xpFluidAmount() > PylonXpFluids.millibuckets(storageCapacity(BASE_XP_CAPACITY, next)))) {
             warn(player, "storage_over_capacity");
             return;
         }
-        if (next.locksItems() && getStoredCount() > 0) {
+        if (behavior != null && behavior.locksItems() && getStoredCount() > 0) {
             warn(player, "upgrade_needs_empty");
             return;
         }
-        if (next.isWorkshop() && getStoredCount() > 1) {
+        if (behavior != null && behavior.isWorkshop() && getStoredCount() > 1) {
             warn(player, "workshop_single_item");
             return;
         }
-        if (next == PylonUpgrade.VOID && getEnergy() > 0) {
+        if (behavior == PylonUpgrade.VOID && getEnergy() > 0) {
+            warn(player, "specialty_needs_empty");
+            return;
+        }
+        if (next.slot() == PylonUpgrade.Slot.ENERGY && getStoredEnergyLong() > energyCapacity(next) ||
+            next.slot() == PylonUpgrade.Slot.GENERATOR && getFluidAmount() > 0 ||
+            (next.slot() == PylonUpgrade.Slot.PROCESSING || next.slot() == PylonUpgrade.Slot.SPECIALTY) && hasPendingOutput()) {
             warn(player, "specialty_needs_empty");
             return;
         }
         held.shrink(1);
-        upgrades.put(next.slot(), next);
+        upgrades.put(next.slot(), new Installed(next));
         if (next.slot() == PylonUpgrade.Slot.RANGE) excavationCursor = 0;
         updateChunkLoading();
         warnedPlayer = null;
-        if (next.isTank() || next.isEnergy() || next == PylonUpgrade.XP_TANK || next == PylonUpgrade.VOID || next == PylonUpgrade.CREATIVE_STORAGE) capabilitiesChanged();
+        capabilitiesChanged();
         sync();
         if (previous != null) giveUpgrade(player, previous);
     }
 
     void applyUpgradeSetup(Player player, String saved) {
         if (isHub()) return;
-        var next = new EnumMap<PylonUpgrade.Slot, PylonUpgrade>(PylonUpgrade.Slot.class);
+        var next = new EnumMap<PylonUpgrade.Slot, Definition>(PylonUpgrade.Slot.class);
         for (String id : saved.split(",")) {
-            PylonUpgrade upgrade = PylonUpgrade.byId(id);
-            if (upgrade != null) next.put(upgrade.slot(), upgrade);
+            var upgrade = PylonUpgradeData.read(id);
+            if (upgrade == null) continue;
+            var active = upgrade.active(level);
+            if (active == null) {
+                warn(player, "upgrade_disabled");
+                return;
+            }
+            next.put(active.slot(), active);
         }
-        if (upgrades.equals(next)) return;
+        if (upgrades.size() == next.size() && next.values().stream().allMatch(this::hasDefinition)) return;
 
-        List<Integer> takeSlots = new ArrayList<>();
+        var takeSlots = new java.util.LinkedHashMap<Integer, Integer>();
         var missing = Component.empty();
-        for (PylonUpgrade upgrade : next.values()) {
-            if (upgrades.get(upgrade.slot()) == upgrade) continue;
-            Item required = SuperPylonsMod.UPGRADES.get(upgrade).get();
+        for (Definition upgrade : next.values()) {
+            if (hasDefinition(upgrade)) continue;
+            var required = upgrade.stack();
             int found = -1;
             for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
-                if (player.getInventory().getItem(i).is(required)) {
+                var stack = player.getInventory().getItem(i);
+                if (!required.isEmpty() && stack.is(required.getItem()) && stack.getCount() > takeSlots.getOrDefault(i, 0)) {
                     found = i;
                     break;
                 }
             }
             if (found >= 0) {
-                takeSlots.add(found);
+                takeSlots.merge(found, 1, Integer::sum);
             } else {
                 if (!missing.getSiblings().isEmpty()) missing.append(", ");
-                missing.append(upgradeStack(upgrade).getHoverName());
+                missing.append(upgrade.stack().getHoverName());
             }
         }
         if (!missing.getSiblings().isEmpty()) {
@@ -1311,29 +1402,29 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         }
 
         PylonUpgrade previousSpecialty = getSpecialty();
-        PylonUpgrade specialty = next.get(PylonUpgrade.Slot.SPECIALTY);
-        PylonUpgrade generator = next.get(PylonUpgrade.Slot.GENERATOR);
-        boolean generatorChanged = getGenerator() != generator;
+        PylonUpgrade specialty = behavior(next.get(PylonUpgrade.Slot.SPECIALTY));
+        Definition generator = next.get(PylonUpgrade.Slot.GENERATOR);
+        boolean generatorChanged = !java.util.Objects.equals(getUpgradeDefinition(PylonUpgrade.Slot.GENERATOR), generator);
         boolean creativeChanged = isCreativeStorage() != next.containsKey(PylonUpgrade.Slot.CREATIVE);
-        PylonUpgrade processor = next.get(PylonUpgrade.Slot.PROCESSING);
-        boolean rangeChanged = upgrades.get(PylonUpgrade.Slot.RANGE) != next.get(PylonUpgrade.Slot.RANGE);
-        PylonUpgrade storage = next.get(PylonUpgrade.Slot.STORAGE);
-        PylonUpgrade energyUpgrade = next.get(PylonUpgrade.Slot.ENERGY);
-        boolean energyUpgradeChanged = upgrades.get(PylonUpgrade.Slot.ENERGY) != energyUpgrade;
-        boolean nextTank = specialty != null && specialty.storesFluid() || generator != null && generator.generatesFluid();
+        PylonUpgrade processor = behavior(next.get(PylonUpgrade.Slot.PROCESSING));
+        boolean rangeChanged = !java.util.Objects.equals(getUpgradeDefinition(PylonUpgrade.Slot.RANGE), next.get(PylonUpgrade.Slot.RANGE));
+        Definition storage = next.get(PylonUpgrade.Slot.STORAGE);
+        Definition energyUpgrade = next.get(PylonUpgrade.Slot.ENERGY);
+        boolean energyUpgradeChanged = !java.util.Objects.equals(getUpgradeDefinition(PylonUpgrade.Slot.ENERGY), energyUpgrade);
+        boolean nextTank = specialty != null && specialty.storesFluid() || generator != null && generator.makesFluid();
         if ((previousSpecialty != specialty && hasExperience()) ||
-            (getFluidAmount() > 0 && (!nextTank || generatorChanged && getGenerator() != null && getGenerator().generatesFluid())) ||
+            (getFluidAmount() > 0 && (!nextTank || generatorChanged && getUpgradeDefinition(PylonUpgrade.Slot.GENERATOR) != null)) ||
             ((previousSpecialty != specialty || getProcessing() != processor) && hasPendingOutput())) {
             warn(player, "specialty_needs_empty");
             return;
         }
-        long energyCapacity = energyUpgrade == null ? 0 : energyUpgrade.energyCapacity();
+        long energyCapacity = energyCapacity(energyUpgrade);
         if ((specialty == PylonUpgrade.VOID && getEnergy() > 0) || getStoredEnergyLong() > energyCapacity ||
             getStoredCount() > (specialty != null && specialty.isWorkshop() ?
-                1 : PylonUpgrade.itemCapacity(storage, contents.stackLimit())) ||
-            (storage != upgrades.get(PylonUpgrade.Slot.STORAGE) &&
-                (getFluidAmount() > PylonUpgrade.storageCapacity(BASE_FLUID_CAPACITY_MB, storage) ||
-                 xpFluidAmount() > PylonXpFluids.millibuckets(PylonUpgrade.storageCapacity(BASE_XP_CAPACITY, storage))))) {
+                1 : itemCapacity(storage, contents.stackLimit())) ||
+            (!java.util.Objects.equals(storage, getUpgradeDefinition(PylonUpgrade.Slot.STORAGE)) &&
+                (getFluidAmount() > storageCapacity(BASE_FLUID_CAPACITY_MB, storage) ||
+                 xpFluidAmount() > PylonXpFluids.millibuckets(storageCapacity(BASE_XP_CAPACITY, storage))))) {
             warn(player, "storage_over_capacity");
             return;
         }
@@ -1344,12 +1435,12 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
             }
         }
 
-        for (int slot : takeSlots) player.getInventory().getItem(slot).shrink(1);
+        takeSlots.forEach((slot, count) -> player.getInventory().getItem(slot).shrink(count));
         player.getInventory().setChanged();
-        List<PylonUpgrade> returned = upgrades.values().stream()
-            .filter(upgrade -> next.get(upgrade.slot()) != upgrade).toList();
+        List<Definition> returned = upgrades.values().stream().map(Installed::snapshot)
+            .filter(upgrade -> !sameIdentity(upgrade, next.get(upgrade.slot()))).toList();
         upgrades.clear();
-        upgrades.putAll(next);
+        next.forEach((slot, upgrade) -> upgrades.put(slot, new Installed(upgrade)));
         trimWorkshopLinks();
         updateChunkLoading();
         if (previousSpecialty != specialty) giveBackBreakTool(player);
@@ -1368,7 +1459,24 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         warnedPlayer = null;
         if (previousSpecialty != specialty || generatorChanged || energyUpgradeChanged || creativeChanged) capabilitiesChanged();
         sync();
-        for (PylonUpgrade upgrade : returned) giveUpgrade(player, upgrade);
+        for (Definition upgrade : returned) giveUpgrade(player, upgrade);
+    }
+
+    private boolean hasDefinition(Definition definition) {
+        var installed = upgrades.get(definition.slot());
+        return installed != null && sameIdentity(installed.snapshot(), definition);
+    }
+
+    private static boolean sameIdentity(Definition first, Definition second) {
+        return second != null && first.id().equals(second.id()) && first.item().equals(second.item());
+    }
+
+    private static PylonUpgrade behavior(Definition definition) {
+        return definition == null ? null : definition.behavior();
+    }
+
+    private static boolean isStorageDowngrade(PylonUpgrade upgrade) {
+        return upgrade != null && upgrade.isStorageDowngrade();
     }
 
     private boolean tryRemoveUpgrade(Player player) {
@@ -1382,7 +1490,10 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         if (!(level instanceof ServerLevel)) return !upgrades.isEmpty();
 
         String firstBlockedReason = null;
-        for (PylonUpgrade upgrade : upgrades.values()) {
+        for (Installed entry : upgrades.values()) {
+            Definition active = entry.active(level);
+            Definition definition = active == null ? entry.snapshot() : active;
+            PylonUpgrade upgrade = definition.behavior();
             if (upgrade == PylonUpgrade.SMELT && !furnaceAttachment.isEmpty()) {
                 giveBackFurnaceAttachment(player);
                 sync();
@@ -1393,8 +1504,8 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
                 sync();
                 return true;
             }
-            String reason = upgradeRemovalBlocker(upgrade);
-            if (reason == null) return removeUpgradeOrConfirm(player, upgrade);
+            String reason = upgradeRemovalBlocker(definition);
+            if (reason == null) return removeUpgradeOrConfirm(player, definition);
             if (firstBlockedReason == null) firstBlockedReason = reason;
         }
         if (firstBlockedReason == null) return false;
@@ -1402,18 +1513,19 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         return true;
     }
 
-    private String upgradeRemovalBlocker(PylonUpgrade upgrade) {
-        if (upgrade.storesFluid() && getFluidAmount() > 0) {
+    private String upgradeRemovalBlocker(Definition definition) {
+        var upgrade = definition.behavior();
+        if ((upgrade != null && upgrade.storesFluid()) && getFluidAmount() > 0) {
             return "tank_needs_empty";
         }
         if ((upgrade == PylonUpgrade.XP_TANK && hasExperience()) ||
-            (upgrade.isEnergy() && getEnergy() > 0) ||
+            (definition.slot() == PylonUpgrade.Slot.ENERGY && getEnergy() > 0) ||
             ((upgrade == PylonUpgrade.HARVESTER || upgrade == PylonUpgrade.BREAK || upgrade == PylonUpgrade.GRINDSTONE ||
-                upgrade.slot() == PylonUpgrade.Slot.PROCESSING) &&
+                definition.slot() == PylonUpgrade.Slot.PROCESSING) &&
                 hasPendingOutput())) {
             return "specialty_needs_empty";
         }
-        if (upgrade.slot() == PylonUpgrade.Slot.STORAGE &&
+        if (definition.slot() == PylonUpgrade.Slot.STORAGE &&
             (getStoredCount() > PylonContents.CAPACITY || getFluidAmount() > BASE_FLUID_CAPACITY_MB ||
              xpFluidAmount() > PylonXpFluids.millibuckets(BASE_XP_CAPACITY))) {
             return "storage_over_capacity";
@@ -1421,8 +1533,10 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         return null;
     }
 
-    private boolean removeUpgradeOrConfirm(Player player, PylonUpgrade upgrade) {
-        if (upgrade.generatesFluid() && getFluidAmount() > 0) {
+    private boolean removeUpgradeOrConfirm(Player player, Definition definition) {
+        PylonUpgrade upgrade = definition.behavior();
+        if (definition.slot() == PylonUpgrade.Slot.GENERATOR && getFluidAmount() > 0 &&
+            (definition.makesFluid() || upgrade != null && upgrade.generatesFluid())) {
             long now = level.getGameTime();
             if (!player.getUUID().equals(warnedPlayer) || now >= warningExpires) {
                 warnedPlayer = player.getUUID();
@@ -1432,12 +1546,12 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
             }
             clearFluid();
         }
-        upgrades.remove(upgrade.slot());
+        upgrades.remove(definition.slot());
         if (upgrade == PylonUpgrade.BREAK || upgrade == PylonUpgrade.FLUID_STORAGE ||
-            upgrade.slot() == PylonUpgrade.Slot.RANGE) excavationCursor = 0;
+            definition.slot() == PylonUpgrade.Slot.RANGE) excavationCursor = 0;
         trimWorkshopLinks();
         updateChunkLoading();
-        if (upgrade.isWorkshop()) {
+        if (upgrade != null && upgrade.isWorkshop()) {
             contents.clearWorkshopOutput();
             clearWorkshopLinks();
         }
@@ -1446,9 +1560,9 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
             allowList = false;
         }
         warnedPlayer = null;
-        if (upgrade.isTank() || upgrade.isEnergy() || upgrade == PylonUpgrade.XP_TANK || upgrade == PylonUpgrade.VOID || upgrade == PylonUpgrade.CREATIVE_STORAGE) capabilitiesChanged();
+        capabilitiesChanged();
         sync();
-        giveUpgrade(player, upgrade);
+        giveUpgrade(player, definition);
         return true;
     }
 
@@ -1470,12 +1584,8 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         notifyPlayer(player, Component.translatable("message.gash_super_pylons." + key));
     }
 
-    private static void giveUpgrade(Player player, PylonUpgrade upgrade) {
-        PylonItemRules.returnToInventory(player, upgradeStack(upgrade));
-    }
-
-    private static ItemStack upgradeStack(PylonUpgrade upgrade) {
-        return new ItemStack(SuperPylonsMod.UPGRADES.get(upgrade).get());
+    private static void giveUpgrade(Player player, Definition upgrade) {
+        PylonItemRules.returnToInventory(player, upgrade.stack());
     }
 
     public void withdraw(Player player) {
@@ -1490,11 +1600,14 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     }
 
     public void tick(ServerLevel server) {
-        if (isHub()) return;
+        if (isHub()) {
+            if (!automationPaused()) tickUpgradeActions(server, 60);
+            return;
+        }
         updatePaintedState();
         updateRedstone(server);
         boolean paused = automationPaused();
-        updateChunkLoading(server, !paused && upgrades.containsKey(PylonUpgrade.Slot.CHUNK_LOADER) ? range() : 0);
+        updateChunkLoading(server, paused ? 0 : chunkLoadingRange());
         if (paused) {
             if (energyUpdatePending) {
                 energyUpdatePending = false;
@@ -1513,23 +1626,27 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
                 sync();
             }
         }
-        PylonUpgrade generator = getGenerator();
+        Definition generator = getUpgradeDefinition(PylonUpgrade.Slot.GENERATOR);
+        int interval = upgradeValue(PylonUpgrade.Slot.SPEED, 60, 1, 72_000);
+        tickUpgradeActions(server, interval);
+        if (isRemoved()) return;
         if (specialty == null && processor == null && generator == null) return;
         if (specialty == PylonUpgrade.ENCHANTING) emitEnchantingParticles(server);
         if (specialty == PylonUpgrade.GRINDSTONE) emitGrindstoneParticles(server);
-        PylonUpgrade speed = upgrades.get(PylonUpgrade.Slot.SPEED);
+        Definition speed = getUpgradeDefinition(PylonUpgrade.Slot.SPEED);
         int speedTier = speed == null ? 0 : speed.tier();
         if (specialty == PylonUpgrade.XP_TANK) transferExperience(server, 1 << speedTier);
-        int interval = speed == null ? 60 : speed.value();
         if (Math.floorMod(server.getGameTime(), interval) != Math.floorMod(worldPosition.hashCode(), interval)) return;
-        PylonUpgrade quantity = upgrades.get(PylonUpgrade.Slot.QUANTITY);
-        int amount = quantity == null ? 1 : quantity.value();
+        Definition quantity = getUpgradeDefinition(PylonUpgrade.Slot.QUANTITY);
+        int amount = upgradeValue(PylonUpgrade.Slot.QUANTITY, 1, 1, 4096);
         if (generator != null && !isVoid()) {
-            if (generator.generatesFluid()) {
-                generateFluid(generator.generatedFluid(), amount * 100);
-            } else {
-                ItemStack generated = new ItemStack(generator.generatedItem());
-                if (contents.add(generated, amount, getItemCapacity(generated)) > 0) sync();
+            if (generator.makesFluid()) {
+                int volume = generator.scaled(generator.parameter("output", 100), 0, Integer.MAX_VALUE / amount);
+                generateFluid(generator.fluid(), amount * volume);
+            } else if (!generator.generatedItem().isEmpty()) {
+                ItemStack generated = PylonItemRules.resolve(generator.generatedItem(), 1);
+                int count = generator.scaled(generator.parameter("output", 1), 0, Integer.MAX_VALUE / amount);
+                if (!generated.isEmpty() && contents.add(generated, amount * count, getItemCapacity(generated)) > 0) sync();
             }
         }
         if (specialty == PylonUpgrade.GRINDSTONE && !outputBuffer.isEmpty()) {
@@ -1538,37 +1655,61 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
             if (!outputBuffer.isEmpty()) return;
             sync();
         }
+        int specialtyAmount = scaledOperation(PylonUpgrade.Slot.SPECIALTY, amount);
         if (isWorkshop()) operateWorkshop(server);
         else if (specialty != null) {
             switch (specialty) {
-                case FERTILIZER -> fertilize(server, Math.max(1, speedTier), amount);
+                case FERTILIZER -> fertilize(server, Math.max(1, speedTier), specialtyAmount);
                 case HARVESTER -> {
                     if (hasSuperUpgrade()) attackMobs(server, quantity == null ? 1 : quantity.tier() + 1);
                     else harvest(server);
                 }
                 case CLICKER -> clickTarget(server);
                 case BREAK -> {
-                    if (hasSuperUpgrade()) excavate(server, amount, false);
+                    if (hasSuperUpgrade()) excavate(server, specialtyAmount, false);
                     else breakTarget(server);
                 }
                 case FLUID_STORAGE -> {
-                    if (hasSuperUpgrade()) pumpFluids(server, amount);
+                    if (hasSuperUpgrade()) pumpFluids(server, specialtyAmount);
                 }
                 case FLUID_PLACER, FLUID_COLLECTOR -> workWithFluid(server, specialty);
-                case MAGNET -> collectItems(server, amount);
-                case PLANTER -> plant(server, amount);
+                case MAGNET -> collectItems(server, specialtyAmount);
+                case PLANTER -> plant(server, specialtyAmount);
                 case PLACER -> {
-                    if (hasSuperUpgrade()) fillPlane(server, amount);
+                    if (hasSuperUpgrade()) fillPlane(server, specialtyAmount);
                     else place(server, workTarget(), workDirection.getOpposite());
                 }
                 case DROPPER -> {
-                    if (hasSuperUpgrade()) dispenseItems(server, amount);
-                    else dropItems(server, amount);
+                    if (hasSuperUpgrade()) dispenseItems(server, specialtyAmount);
+                    else dropItems(server, specialtyAmount);
                 }
                 default -> { }
             }
         }
-        if (processor != null && specialty != PylonUpgrade.GRINDSTONE) process(server, processor, amount, processingQuantityTier());
+        if (processor != null && specialty != PylonUpgrade.GRINDSTONE)
+            process(server, processor, scaledOperation(PylonUpgrade.Slot.PROCESSING, amount), processingQuantityTier());
+    }
+
+
+    private int scaledOperation(PylonUpgrade.Slot slot, int amount) {
+        var definition = getUpgradeDefinition(slot);
+        if (definition == null) return amount;
+        int base = Math.max(1, Math.min(4096, definition.parameter("operation_quantity",
+            definition.value() > 0 ? definition.value() : amount)));
+        return definition.behavior() == PylonUpgrade.MAGNET ? base : definition.scaled(base, 1, 4096);
+    }
+
+    private void tickUpgradeActions(ServerLevel server, int defaultInterval) {
+        if (upgrades.isEmpty()) return;
+        for (var entry : List.copyOf(upgrades.values())) {
+            var definition = entry.active(level);
+            if (definition == null || definition.action().isEmpty() && definition.function().isEmpty()) continue;
+            int interval = definition.interval() == 0 ? defaultInterval : definition.interval();
+            if (Math.floorMod(server.getGameTime(), interval) == Math.floorMod(worldPosition.hashCode(), interval)) {
+                PylonUpgradeData.run(new PylonUpgradeData.Context(this, server, definition));
+                if (isRemoved()) return;
+            }
+        }
     }
 
     private void dispenseItems(ServerLevel server, int amount) {
@@ -1622,9 +1763,11 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     }
 
     private void tickTransfers(ServerLevel server) {
-        if (wires.isEmpty() && upgrades.values().stream().noneMatch(upgrade -> upgrade.transferType() != null)) return;
-        PylonUpgrade capacity = upgrades.get(PylonUpgrade.Slot.STORAGE);
-        int tier = capacity == null || capacity.isStorageDowngrade() ? 0 : capacity.tier();
+        if (wires.isEmpty() && !hasUpgradeSlot(PylonUpgrade.Slot.ITEM_TRANSFER) &&
+            !hasUpgradeSlot(PylonUpgrade.Slot.FLUID_TRANSFER) && !hasUpgradeSlot(PylonUpgrade.Slot.XP_TRANSFER) &&
+            !hasUpgradeSlot(PylonUpgrade.Slot.ENERGY_TRANSFER)) return;
+        Definition capacity = getUpgradeDefinition(PylonUpgrade.Slot.STORAGE);
+        int tier = capacity == null || capacity.behavior() != null && capacity.behavior().isStorageDowngrade() ? 0 : capacity.tier();
         long[] budget = {
             getEnergyCapacityLong(),
             PylonUpgrade.itemTransfer(tier, server.getGameTime(), worldPosition.hashCode()),
@@ -1659,14 +1802,18 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         BlockPos adjacent = workTarget();
         if (!server.hasChunkAt(adjacent)) return;
         var neighbor = server.getBlockEntity(adjacent);
-        for (PylonUpgrade upgrade : upgrades.values()) {
+        for (Definition definition : getInstalledUpgradeDefinitions()) {
+            PylonUpgrade upgrade = definition.behavior();
+            if (upgrade == null) continue;
             PylonWire.Type type = upgrade.transferType();
             boolean importing = upgrade.importsResource();
             if (type == null || !supportsTransfer(type, importing)) continue;
             boolean bulk = hasBulkTransfer() || neighbor instanceof PylonBlockEntityBase pylon && pylon.hasBulkTransfer();
             if (!bulk && budget[type.ordinal()] == 0) continue;
             boolean unboundedVoid = isVoid() && importing && (type == PylonWire.Type.ENERGY || type == PylonWire.Type.XP);
-            long limit = bulk || unboundedVoid ? Long.MAX_VALUE : budget[type.ordinal()];
+            long limit = bulk || unboundedVoid ? Long.MAX_VALUE :
+                Math.min(Long.MAX_VALUE, Math.round(budget[type.ordinal()] * definition.multiplier()));
+            if (limit == 0) continue;
             if (neighbor instanceof PylonBlockEntityBase pylon && pylon.supportsTransfer(type, !importing)) {
                 if (importing) pylon.moveToPylon(server, type, this, limit);
                 else moveToPylon(server, type, pylon, limit);
@@ -1731,7 +1878,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     }
 
     protected boolean allowsAutomaticEnergyOutput() {
-        return !upgrades.containsKey(PylonUpgrade.Slot.ENERGY_TRANSFER);
+        return !(getUpgrade(PylonUpgrade.Slot.ENERGY_TRANSFER) != null);
     }
 
     protected boolean allowsAutomaticEnergyInput(ServerLevel server, BlockPos above) {
@@ -1759,7 +1906,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         boolean direct = hasSuperUpgrade();
         var output = direct ? workOutput(server) : null;
         if (direct ? output == null : getStoredCount() >= getItemCapacity()) return;
-        AABB area = new AABB(worldPosition).inflate(range());
+        AABB area = new AABB(worldPosition).inflate(magnetRange());
         for (ItemEntity entity : server.getEntitiesOfClass(ItemEntity.class, area,
                 item -> item.isAlive() && area.contains(item.position()))) {
             ItemStack stack = entity.getItem();
@@ -1852,8 +1999,8 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
 
     private void process(ServerLevel server, PylonUpgrade processor, int amount, int tier) {
         boolean hasSuper = hasSuperUpgrade();
-        boolean instant = hasSuper && upgrades.get(PylonUpgrade.Slot.SPEED) == PylonUpgrade.SPEED_6 &&
-            upgrades.get(PylonUpgrade.Slot.QUANTITY) == PylonUpgrade.QUANTITY_6;
+        boolean instant = hasSuper && getUpgrade(PylonUpgrade.Slot.SPEED) == PylonUpgrade.SPEED_6 &&
+            getUpgrade(PylonUpgrade.Slot.QUANTITY) == PylonUpgrade.QUANTITY_6;
         BlockPos sourcePos = worldPosition.relative(workDirection.getOpposite());
         ProcessingSource source = hasSuper && server.hasChunkAt(sourcePos)
             ? processingSource(server, sourcePos, workDirection) : null;
@@ -2161,9 +2308,13 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
             player -> player.isAlive() && !player.isSpectator() && area.contains(player.position()));
     }
 
-    private int range() {
-        PylonUpgrade range = upgrades.get(PylonUpgrade.Slot.RANGE);
-        return range == null ? 1 : range.value();
+    public int range() {
+        return upgradeValue(PylonUpgrade.Slot.RANGE, 1, 1, 64);
+    }
+
+    public int magnetRange() {
+        var magnet = getUpgradeDefinition(PylonUpgrade.Slot.SPECIALTY);
+        return magnet == null ? range() * 4 : magnet.scaled(magnet.parameter("radius", range()), 1, 128);
     }
 
     private Iterable<BlockPos> farmArea() {
@@ -2433,7 +2584,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         int top = worldPosition.getY() - 3;
         int height = top - minimumY(server) + 1;
         if (height <= 0) return;
-        PylonUpgrade rangeUpgrade = upgrades.get(PylonUpgrade.Slot.RANGE);
+        Definition rangeUpgrade = getUpgradeDefinition(PylonUpgrade.Slot.RANGE);
         int chunkRadius = rangeUpgrade == null ? 0 : rangeUpgrade.tier();
         int diameter = chunkRadius * 2 + 1;
         int layerSize = diameter * diameter * 256;
@@ -2530,14 +2681,16 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     }
 
     protected String saveUpgrades() {
-        return upgrades.values().stream().map(PylonUpgrade::id).collect(Collectors.joining(","));
+        return upgrades.values().stream().map(entry -> entry.save(level)).collect(Collectors.joining(","));
     }
 
     protected void loadUpgrades(String saved) {
         upgrades.clear();
-        for (String id : saved.split(",")) {
-            PylonUpgrade upgrade = PylonUpgrade.byId(id);
-            if (upgrade != null && (!isHub() || hubUpgrade(upgrade))) upgrades.put(upgrade.slot(), upgrade);
+        for (String token : saved.split(",")) {
+            var upgrade = PylonUpgradeData.read(token);
+            if (upgrade == null) continue;
+            var snapshot = upgrade.snapshot();
+            if (!isHub() || hubUpgrade(snapshot)) upgrades.put(snapshot.slot(), upgrade);
         }
     }
 
@@ -2551,7 +2704,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         if (!(level instanceof ServerLevel server) || contentsDropped) return;
         contentsDropped = true;
         if (isHub()) {
-            for (PylonUpgrade upgrade : upgrades.values()) Block.popResource(level, worldPosition, upgradeStack(upgrade));
+            for (Installed upgrade : upgrades.values()) Block.popResource(level, worldPosition, upgrade.snapshot().stack());
             upgrades.clear();
             return;
         }
@@ -2571,8 +2724,8 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
             while (contents.count() > 0) {
                 Block.popResource(level, worldPosition, contents.extract(Integer.MAX_VALUE));
             }
-            for (PylonUpgrade upgrade : upgrades.values()) {
-                Block.popResource(level, worldPosition, upgradeStack(upgrade));
+            for (Installed upgrade : upgrades.values()) {
+                Block.popResource(level, worldPosition, upgrade.snapshot().stack());
             }
             for (ItemStack shelf : shelves) Block.popResource(level, worldPosition, shelf);
         }

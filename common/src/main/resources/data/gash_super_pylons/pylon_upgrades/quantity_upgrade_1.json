@@ -1,0 +1,8 @@
+{
+  "item": "gash_super_pylons:quantity_upgrade_1",
+  "slot": "quantity",
+  "behavior": "gash_super_pylons:quantity_upgrade_1",
+  "tier": 1,
+  "value": 2,
+  "multiplier": 1
+}

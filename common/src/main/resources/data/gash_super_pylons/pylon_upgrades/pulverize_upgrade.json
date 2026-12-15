@@ -1,0 +1,8 @@
+{
+  "item": "gash_super_pylons:pulverize_upgrade",
+  "slot": "processing",
+  "behavior": "gash_super_pylons:pulverize_upgrade",
+  "tier": 1,
+  "value": 0,
+  "multiplier": 1
+}

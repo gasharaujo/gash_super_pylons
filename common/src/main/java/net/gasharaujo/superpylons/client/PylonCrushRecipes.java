@@ -1,5 +1,6 @@
 package net.gasharaujo.superpylons.client;
 
+import com.google.gson.JsonParser;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -7,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.stream.Collectors;
 import net.gasharaujo.superpylons.block.PylonPulverizing;
+import net.gasharaujo.superpylons.block.PylonUpgradeData;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
 
@@ -43,7 +45,9 @@ public final class PylonCrushRecipes {
         nextPart++;
         if (nextPart == total) {
             String data = pending.toString(StandardCharsets.UTF_8);
-            custom = PylonPulverizing.importRecipes(data);
+            var snapshot = JsonParser.parseString(data).getAsJsonObject();
+            custom = PylonPulverizing.importRecipes(snapshot.get("crush").toString());
+            PylonUpgradeData.receiveDefinitions(snapshot.getAsJsonArray("upgrades"));
             stamp = Integer.toHexString(data.hashCode());
             pending = null;
             tagsUpdated();

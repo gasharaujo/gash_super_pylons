@@ -3,6 +3,7 @@ package net.gasharaujo.superpylons.compat;
 import java.util.function.Consumer;
 import net.gasharaujo.superpylons.block.PylonBlockEntityBase;
 import net.gasharaujo.superpylons.block.PylonUpgrade;
+import net.gasharaujo.superpylons.block.PylonUpgradeData.Definition;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 
@@ -11,7 +12,7 @@ final class PylonTooltip {
 
     static void append(PylonBlockEntityBase pylon, Consumer<Component> lines) {
         lines.accept(storageLine(pylon));
-        var upgrades = pylon.getInstalledUpgrades();
+        var upgrades = pylon.getInstalledUpgradeDefinitions();
         if (!upgrades.isEmpty()) lines.accept(Component.translatable("tooltip.gash_super_pylons.upgrades"));
         var tool = pylon.getBreakTool();
         var toolLine = tool.isEmpty() ? null : Component.translatable(
@@ -19,20 +20,27 @@ final class PylonTooltip {
                 "tooltip.gash_super_pylons.break_tool", tool.getHoverName());
         if (toolLine != null && !pylon.hasSuperUpgrade()) lines.accept(toolLine);
         var furnace = pylon.getFurnaceAttachment();
-        for (PylonUpgrade upgrade : upgrades) {
-            Component name = Component.translatable("item.gash_super_pylons." + upgrade.id()).withStyle(ChatFormatting.BLUE);
-            Component info = switch (upgrade.slot()) {
-                case SPEED -> Component.translatable("tooltip.gash_super_pylons.speed_info", name, upgrade.value());
+        for (Definition definition : upgrades) {
+            PylonUpgrade upgrade = definition.behavior();
+            Component name = definition.stack().getHoverName().copy().withStyle(ChatFormatting.BLUE);
+            Component info = switch (definition.slot()) {
+                case SPEED -> Component.translatable("tooltip.gash_super_pylons.speed_info", name, definition.scaledValue(1, 72_000));
                 case QUANTITY -> pylon.hasSuperUpgrade() && pylon.getSpecialty() == PylonUpgrade.HARVESTER ?
-                    Component.translatable("tooltip.gash_super_pylons.target_quantity", name, upgrade.tier() + 1) :
-                    Component.translatable("tooltip.gash_super_pylons.quantity_info", name, upgrade.value());
-                case RANGE -> rangeInfo(pylon, upgrade, name);
-                case STORAGE -> upgrade.isStorageDowngrade() ? name : Component.translatable("tooltip.gash_super_pylons.capacity_info", name,
-                    upgrade == PylonUpgrade.STORAGE_6 ? capacityLabel(Long.MAX_VALUE) : "×" + upgrade.value());
-                case SPECIALTY -> upgrade == PylonUpgrade.DROPPER ?
-                    Component.translatable("tooltip.gash_super_pylons.dropper_distance", name, pylon.dropDistance()) : name;
+                    Component.translatable("tooltip.gash_super_pylons.target_quantity", name, definition.tier() + 1) :
+                    Component.translatable("tooltip.gash_super_pylons.quantity_info", name, definition.scaledValue(1, 4096));
+                case RANGE -> rangeInfo(pylon, definition, name);
+                case STORAGE -> upgrade != null && upgrade.isStorageDowngrade() ? name :
+                    Component.translatable("tooltip.gash_super_pylons.capacity_info", name,
+                        pylon.hasBulkTransfer() ? capacityLabel(Long.MAX_VALUE) : "×" + pylon.storageCapacity(1));
+                case SPECIALTY -> {
+                    if (upgrade == PylonUpgrade.DROPPER)
+                        yield Component.translatable("tooltip.gash_super_pylons.dropper_distance", name, pylon.dropDistance());
+                    if (upgrade == PylonUpgrade.MAGNET)
+                        yield Component.translatable("tooltip.gash_super_pylons.magnet_radius", name, pylon.magnetRange());
+                    yield name;
+                }
                 case ENERGY -> Component.translatable("tooltip.gash_super_pylons.transfer_info",
-                    name, upgrade.energyTransfer() == Integer.MAX_VALUE ? capacityLabel(Long.MAX_VALUE) : upgrade.energyTransfer());
+                    name, pylon.getEnergyTransferRate() == Integer.MAX_VALUE ? capacityLabel(Long.MAX_VALUE) : pylon.getEnergyTransferRate());
                 default -> name;
             };
             if (upgrade == PylonUpgrade.SMELT && !furnace.isEmpty()) {
@@ -65,9 +73,9 @@ final class PylonTooltip {
         }
     }
 
-    private static Component rangeInfo(PylonBlockEntityBase pylon, PylonUpgrade upgrade, Component name) {
+    private static Component rangeInfo(PylonBlockEntityBase pylon, Definition upgrade, Component name) {
         if (pylon.isHub()) return Component.translatable("tooltip.gash_super_pylons.hub_range", name, pylon.hubRange());
-        int width = upgrade.value() * 2 + 1;
+        int width = pylon.range() * 2 + 1;
         var specialty = pylon.getSpecialty();
         if (pylon.hasSuperUpgrade()) {
             if (specialty == PylonUpgrade.BREAK || specialty == PylonUpgrade.FLUID_STORAGE) {
@@ -76,6 +84,9 @@ final class PylonTooltip {
             if (specialty == PylonUpgrade.PLACER) {
                 return Component.translatable("tooltip.gash_super_pylons.plane_range", name, width);
             }
+        }
+        if (specialty == PylonUpgrade.MAGNET) {
+            return Component.translatable("tooltip.gash_super_pylons.range_info", name, pylon.magnetRange() * 2 + 1);
         }
         if (specialty == PylonUpgrade.DROPPER) {
             return Component.translatable("tooltip.gash_super_pylons.dropper_distance", name, pylon.dropDistance());

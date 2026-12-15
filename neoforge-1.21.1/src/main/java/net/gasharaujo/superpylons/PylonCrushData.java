@@ -24,7 +24,7 @@ public record PylonCrushData(PylonCrushSync.Chunk data) implements CustomPacketP
             buffer.readByteArray(PylonCrushSync.CHUNK_SIZE))));
 
     static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("1").playToClient(TYPE, CODEC, (packet, context) ->
+        event.registrar("2").playToClient(TYPE, CODEC, (packet, context) ->
             PylonCrushRecipes.receive(packet.data().part(), packet.data().total(), packet.data().bytes()));
     }
 

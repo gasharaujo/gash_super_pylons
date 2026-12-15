@@ -1,0 +1,8 @@
+{
+  "item": "gash_super_pylons:storage_downgrade_2",
+  "slot": "storage",
+  "behavior": "gash_super_pylons:storage_downgrade_2",
+  "tier": 2,
+  "value": 1,
+  "multiplier": 1
+}

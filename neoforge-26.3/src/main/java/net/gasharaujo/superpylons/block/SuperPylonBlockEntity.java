@@ -194,12 +194,12 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
         outputBuffer.clear();
         outputBuffer.addAll(input.read("harvest", ItemStack.CODEC.listOf()).orElse(List.of()));
         ItemStack stored = input.read("stored_item", ItemStack.CODEC).orElse(ItemStack.EMPTY);
-        contents.restore(stored, input.getLongOr("stored_count", 0), getItemCapacity(stored));
+        contents.restore(stored, input.getLongOr("stored_count", 0), Long.MAX_VALUE);
         bulkProcessingOutput.restore(input.read("processing_output_item", ItemStack.CODEC).orElse(ItemStack.EMPTY),
             input.getLongOr("processing_output_count", 0), Long.MAX_VALUE);
         loadWorkshopStatus(input.getStringOr("workshop_status", "connections"), input.getLongOr("workshop_cost", 0));
         FluidResource resource = input.read("fluid_template", FluidResource.CODEC).orElse(FluidResource.EMPTY);
-        tank.restore(new PylonTank.State<>(resource.isEmpty() || !canFillFluid(resource.getFluid()) ? null : resource,
+        tank.restore(new PylonTank.State<>(resource.isEmpty() ? null : resource,
             input.getLongOr("fluid_amount", 0)));
     }
 

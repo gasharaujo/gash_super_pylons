@@ -1,0 +1,12 @@
+{
+  "item": "gash_super_pylons:energy_upgrade_6",
+  "slot": "energy",
+  "behavior": "gash_super_pylons:energy_upgrade_6",
+  "tier": 6,
+  "value": 2000000000,
+  "multiplier": 1,
+  "parameters": {
+    "transfer": 2147483647,
+    "unlimited": 1
+  }
+}
