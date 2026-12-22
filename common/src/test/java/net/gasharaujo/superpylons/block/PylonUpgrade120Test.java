@@ -89,7 +89,7 @@ final class PylonUpgrade120Test {
             pylon.loadUpgrades(pylon.saveUpgrades());
             assertEquals(PylonUpgrade.CLICKER_LEFT, pylon.getSpecialty());
             pylon.insertFrom(new ItemStack(Items.DIAMOND_SWORD));
-            var cow = summonCow(server, level, pos.east());
+            var cow = summonMob(server, level, pos.east(), "minecraft:cow");
             try {
                 float health = cow.getHealth();
                 pylon.tick(level);
@@ -106,14 +106,14 @@ final class PylonUpgrade120Test {
     }
 
     @Test
-    void rightClickerFeedsTheCowAndCapturesItsEssenceWhenBibliomaniaIsPresent(MinecraftServer server) {
+    void rightClickerFeedsTheCowAndCapturesZombieEssenceWhenBibliomaniaIsPresent(MinecraftServer server) {
         server.executeBlocking(() -> {
             var level = testLevel(server);
             var pos = new BlockPos(112, 128, 112);
             var pylon = place(level, pos, false, "clicker_upgrade,speed_upgrade_6");
             pylon.setWorkDirection(Direction.EAST);
             pylon.insertFrom(new ItemStack(Items.WHEAT));
-            var cow = summonCow(server, level, pos.east());
+            var cow = summonMob(server, level, pos.east(), "minecraft:cow");
             try {
                 float health = cow.getHealth();
                 pylon.tick(level);
@@ -121,20 +121,27 @@ final class PylonUpgrade120Test {
                 assertEquals(0, pylon.getStoredCount(), "Right-click must feed the cow with the stored wheat");
                 var book = PylonUpgradeData.item("bibliomania:essence_book");
                 if (!book.isEmpty()) {
-                    pylon.insertFrom(book.copy());
-                    pylon.tick(level);
-                    ItemStack stored = pylon.getStoredItem();
-                    assertEquals(1, pylon.getStoredCount());
-                    assertTrue(stored.is(book.getItem()));
-                    assertFalse(PylonItemRules.exactlyEqual(book, stored), "Bibliomania must update the book's contents");
+                    // Bibliomania accepts hostile mobs for essence; animals use a different book.
+                    cow.discard();
+                    var zombie = summonMob(server, level, pos.east(), "minecraft:zombie");
                     try {
-                        var essence = stored.getItem().getClass().getMethod("contents", ItemStack.class).invoke(null, stored);
-                        assertTrue((boolean) essence.getClass().getMethod("isSet").invoke(essence));
-                        System.out.println("PYLON_BIBLIOMANIA_ESSENCE_CAPTURED");
-                    } catch (ReflectiveOperationException e) {
-                        fail("Could not inspect the captured essence", e);
+                        pylon.insertFrom(book.copy());
+                        pylon.tick(level);
+                        ItemStack stored = pylon.getStoredItem();
+                        assertEquals(1, pylon.getStoredCount());
+                        assertTrue(stored.is(book.getItem()));
+                        assertFalse(PylonItemRules.exactlyEqual(book, stored), "Bibliomania must update the book's contents");
+                        try {
+                            var essence = stored.getItem().getClass().getMethod("contents", ItemStack.class).invoke(null, stored);
+                            assertTrue((boolean) essence.getClass().getMethod("isSet").invoke(essence));
+                            System.out.println("PYLON_BIBLIOMANIA_ESSENCE_CAPTURED");
+                        } catch (ReflectiveOperationException e) {
+                            fail("Could not inspect the captured essence", e);
+                        }
+                        assertTrue(zombie.isAlive());
+                    } finally {
+                        zombie.discard();
                     }
-                    assertTrue(cow.isAlive());
                 }
             } finally {
                 cow.discard();
@@ -143,10 +150,10 @@ final class PylonUpgrade120Test {
         });
     }
 
-    private static LivingEntity summonCow(MinecraftServer server, ServerLevel level, BlockPos target) {
+    private static LivingEntity summonMob(MinecraftServer server, ServerLevel level, BlockPos target, String type) {
         level.setBlock(target, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
         var source = server.createCommandSourceStack().withLevel(level).withPosition(Vec3.atBottomCenterOf(target));
-        server.getCommands().performPrefixedCommand(source, "summon minecraft:cow ~ ~ ~ {NoAI:1b,Tags:[\"gsp_clicker_test\"]}");
+        server.getCommands().performPrefixedCommand(source, "summon " + type + " ~ ~ ~ {NoAI:1b,Tags:[\"gsp_clicker_test\"]}");
         return level.getEntitiesOfClass(LivingEntity.class, new AABB(target), LivingEntity::isAlive)
             .stream().findFirst().orElseThrow();
     }
