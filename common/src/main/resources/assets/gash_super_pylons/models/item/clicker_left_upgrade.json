@@ -1,0 +1,6 @@
+{
+  "parent": "gash_super_pylons:item/icon",
+  "textures": {
+    "layer0": "gash_super_pylons:item/clicker_left_upgrade"
+  }
+}

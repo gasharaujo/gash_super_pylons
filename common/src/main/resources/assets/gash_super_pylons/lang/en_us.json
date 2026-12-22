@@ -15,6 +15,8 @@
   "config.jade.plugin_gash_super_pylons.storage": "Pylon storage",
   "item.gash_super_pylons.anvil_upgrade": "Anvil Upgrade",
   "item.gash_super_pylons.blackstone_generator_upgrade": "Blackstone Generator Upgrade",
+  "item.gash_super_pylons.clicker_left_upgrade": "Clicker Upgrade (Left Click)",
+  "tooltip.gash_super_pylons.clicker_toggle": "Sneak + right-click in the air to switch mouse buttons.",
   "item.gash_super_pylons.clicker_upgrade": "Clicker Upgrade",
   "item.gash_super_pylons.cobblestone_generator_upgrade": "Cobblestone Generator Upgrade",
   "item.gash_super_pylons.deepslate_generator_upgrade": "Deepslate Generator Upgrade",

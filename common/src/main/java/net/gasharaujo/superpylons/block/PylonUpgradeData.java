@@ -8,6 +8,7 @@ import com.mojang.logging.LogUtils;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
@@ -98,7 +99,9 @@ public final class PylonUpgradeData {
     }
 
     public static JsonArray exportDefinitions(MinecraftServer server) {
-        return GSON.toJsonTree(catalog(server.getResourceManager()).definitions().values()).getAsJsonArray();
+        // Older Gson versions discard the anonymous collection returned by Map.values().
+        var definitions = List.copyOf(catalog(server.getResourceManager()).definitions().values());
+        return GSON.toJsonTree(definitions).getAsJsonArray();
     }
 
     public static void receiveDefinitions(JsonArray data) {
