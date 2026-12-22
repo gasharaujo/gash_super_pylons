@@ -24,6 +24,7 @@ import net.minecraft.core.NonNullList;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -31,6 +32,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -1051,7 +1053,8 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
     protected abstract int minimumY(ServerLevel server);
     protected abstract boolean collectFluidSource(ServerLevel server, ServerPlayer player, BlockPos pos, BlockState state);
     protected abstract List<ItemStack> dispense(ServerLevel server, BlockPos origin, Direction direction, ItemStack stack);
-    protected abstract void attackMob(ServerPlayer player, Mob mob, ItemStack weapon);
+    protected abstract void attackEntity(ServerPlayer player, Entity entity, ItemStack weapon);
+    protected abstract void interactWithEntity(ServerPlayer player, Entity entity, Vec3 hit);
     protected abstract int takeSmeltingFuel(ServerLevel server, BlockPos pos, Direction side);
     protected abstract long transferFluidTo(PylonBlockEntityBase target, long limit);
     protected abstract long transferAdjacentExternal(ServerLevel server, BlockPos neighbor, PylonWire.Type type,
@@ -1664,7 +1667,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
                     if (hasSuperUpgrade()) attackMobs(server, quantity == null ? 1 : quantity.tier() + 1);
                     else harvest(server);
                 }
-                case CLICKER -> clickTarget(server);
+                case CLICKER, CLICKER_LEFT -> clickTarget(server, specialty == PylonUpgrade.CLICKER_LEFT);
                 case BREAK -> {
                     if (hasSuperUpgrade()) excavate(server, specialtyAmount, false);
                     else breakTarget(server);
@@ -2360,7 +2363,7 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
                 if (targets == 0 || isRemoved() || weapon.isEmpty()) break;
                 if (!mob.isAlive() || !mayWorkAt(server, automation, mob.blockPosition())) continue;
                 automation.setYRot((float) Math.toDegrees(Math.atan2(center.x - mob.getX(), mob.getZ() - center.z)));
-                attackMob(automation, mob, weapon);
+                attackEntity(automation, mob, weapon);
                 targets--;
             }
             if (!isRemoved() && !installed.isEmpty() && breakTool == installed &&
@@ -2647,23 +2650,56 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
         return contents.count() != previousCount;
     }
 
-    private void clickTarget(ServerLevel server) {
+    private void clickTarget(ServerLevel server, boolean leftClick) {
         BlockPos target = workTarget();
-        if (!server.hasChunkAt(target) || server.getBlockState(target).isAir() ||
-            !server.getWorldBorder().isWithinBounds(target)) return;
+        if (!server.hasChunkAt(target)) return;
         ServerPlayer clicker = getAutomationPlayer(server, AUTOMATION_PROFILE);
         if (!mayWorkAt(server, clicker, target)) return;
 
         Direction face = workDirection.getOpposite();
         Vec3 hit = Vec3.atCenterOf(target).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
-        clicker.setPos(hit.x, hit.y, hit.z);
+        Vec3 end = Vec3.atCenterOf(target).add(workDirection.getStepX() * 0.5,
+            workDirection.getStepY() * 0.5, workDirection.getStepZ() * 0.5);
+        BlockState state = server.getBlockState(target);
+        BlockHitResult blockHit = state.getShape(server, target).clip(hit, end, target);
+        Vec3 entityHit = null;
+        Entity entity = null;
+        double distance = blockHit == null ? hit.distanceToSqr(end) : hit.distanceToSqr(blockHit.getLocation());
+        for (Entity candidate : server.getEntitiesOfClass(Entity.class, new AABB(target),
+            e -> e != clicker && e.isAlive() && e.isPickable() && !e.isSpectator())) {
+            AABB box = candidate.getBoundingBox();
+            Vec3 intersection = box.contains(hit) ? hit : box.clip(hit, end).orElse(null);
+            if (intersection == null || hit.distanceToSqr(intersection) > distance) continue;
+            distance = hit.distanceToSqr(intersection);
+            entity = candidate;
+            entityHit = intersection;
+        }
+        if (entity != null && !mayWorkAt(server, clicker, entity.blockPosition())) return;
+        if (entity == null && state.isAir()) return;
+
+        Vec3 previousPosition = clicker.position();
+        float previousYaw = clicker.getYRot();
+        float previousPitch = clicker.getXRot();
+        clicker.setPos(hit.x, hit.y - clicker.getEyeHeight(), hit.z);
         clicker.setXRot(face.getStepY() * 90);
         clicker.setYRot(face.getAxis().isHorizontal() ? workDirection.toYRot() : 0);
         ItemStack original = contents.displayItem();
         clicker.setItemInHand(InteractionHand.MAIN_HAND, contents.extract(1));
         try {
-            clicker.gameMode.useItemOn(clicker, server, clicker.getMainHandItem(), InteractionHand.MAIN_HAND,
-                new BlockHitResult(hit, face, target, false));
+            if (entity != null) {
+                if (leftClick) attackEntity(clicker, entity, clicker.getMainHandItem());
+                else interactWithEntity(clicker, entity, entityHit);
+            } else if (leftClick) {
+                clicker.gameMode.handleBlockBreakAction(target, ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK,
+                    face, target.getY() + 1, 0);
+                if (!server.getBlockState(target).isAir()) {
+                    clicker.gameMode.handleBlockBreakAction(target, ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK,
+                        face, target.getY() + 1, 0);
+                }
+            } else {
+                clicker.gameMode.useItemOn(clicker, server, clicker.getMainHandItem(), InteractionHand.MAIN_HAND,
+                    new BlockHitResult(hit, face, target, false));
+            }
         } finally {
             ItemStack remaining = clicker.getMainHandItem();
             boolean changed = remaining.getCount() != original.getCount() || !PylonItemRules.exactlyEqual(original, remaining);
@@ -2676,6 +2712,9 @@ public abstract class PylonBlockEntityBase extends BlockEntity implements PylonE
                 ItemStack extra = clicker.getInventory().removeItemNoUpdate(slot);
                 if (!extra.isEmpty()) Block.popResource(server, worldPosition, extra);
             }
+            clicker.setPos(previousPosition.x, previousPosition.y, previousPosition.z);
+            clicker.setYRot(previousYaw);
+            clicker.setXRot(previousPitch);
             if (changed && !isRemoved()) sync();
         }
     }

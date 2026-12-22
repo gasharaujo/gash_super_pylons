@@ -51,6 +51,7 @@ public enum PylonUpgrade {
     GRINDSTONE("grindstone_upgrade", Slot.SPECIALTY, 1, 0, null, null),
     ENCHANTING("enchanting_upgrade", Slot.SPECIALTY, 1, 0, null, null),
     CLICKER("clicker_upgrade", Slot.SPECIALTY, 1, 0, null, null),
+    CLICKER_LEFT("clicker_left_upgrade", Slot.SPECIALTY, 1, 0, null, null),
     XP_TANK("xp_tank_upgrade", Slot.SPECIALTY, 1, 0, null, null),
     ENERGY_1("energy_upgrade_1", Slot.ENERGY, 1, 1_000_000, null, null),
     ENERGY_2("energy_upgrade_2", Slot.ENERGY, 2, 10_000_000, null, null),
@@ -165,6 +166,8 @@ public enum PylonUpgrade {
         return storesFluid() || this == XP_TANK ||
             this == FERTILIZER || this == HARVESTER || this == VOID;
     }
+
+    public boolean isClicker() { return this == CLICKER || this == CLICKER_LEFT; }
 
     public boolean isWorkshop() { return this == ANVIL || this == ENCHANTING || this == GRINDSTONE; }
 

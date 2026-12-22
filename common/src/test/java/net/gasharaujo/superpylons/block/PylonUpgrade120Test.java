@@ -2,8 +2,11 @@ package net.gasharaujo.superpylons.block;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import net.gasharaujo.superpylons.SuperPylonsMod;
 import net.minecraft.core.BlockPos;
@@ -12,6 +15,9 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
@@ -45,6 +51,104 @@ final class PylonUpgrade120Test {
                 assertEquals(2 * oreYields[tier], roseBush.getFirst().stack().getCount());
             }
         });
+    }
+
+    @Test
+    void exportsTheUpgradeCatalogForDatapackSync(MinecraftServer server) {
+        server.executeBlocking(() -> {
+            var packet = new ByteArrayOutputStream();
+            PylonCrushSync.send(server, chunk -> packet.writeBytes(chunk.bytes()));
+            var definitions = JsonParser.parseString(packet.toString(StandardCharsets.UTF_8))
+                .getAsJsonObject().getAsJsonArray("upgrades");
+            assertTrue(definitions.asList().stream().anyMatch(definition ->
+                definition.getAsJsonObject().get("id").getAsString().equals("gash_super_pylons:magnet_upgrade")));
+        });
+    }
+
+    @Test
+    void clickerTogglesAndAttacksWithTheStoredSword(MinecraftServer server) {
+        server.executeBlocking(() -> {
+            var level = testLevel(server);
+            var pos = new BlockPos(96, 128, 96);
+            var pylon = place(level, pos, false, "speed_upgrade_6");
+            pylon.setWorkDirection(Direction.EAST);
+            var player = pylon.getAutomationPlayer(level, PLAYER);
+            var right = PylonUpgradeData.item("gash_super_pylons:clicker_upgrade").copyWithCount(2);
+            var left = PylonUpgradeData.item("gash_super_pylons:clicker_left_upgrade");
+            player.setItemInHand(InteractionHand.MAIN_HAND, right);
+            player.setShiftKeyDown(true);
+            right.getItem().use(level, player, InteractionHand.MAIN_HAND);
+            assertTrue(player.getMainHandItem().is(left.getItem()));
+            assertEquals(2, player.getMainHandItem().getCount());
+            left.getItem().use(level, player, InteractionHand.MAIN_HAND);
+            assertTrue(player.getMainHandItem().is(right.getItem()));
+            right.getItem().use(level, player, InteractionHand.MAIN_HAND);
+            player.setShiftKeyDown(false);
+            assertTrue(pylon.use(player, InteractionHand.MAIN_HAND));
+            assertEquals(PylonUpgrade.CLICKER_LEFT, pylon.getSpecialty());
+            pylon.loadUpgrades(pylon.saveUpgrades());
+            assertEquals(PylonUpgrade.CLICKER_LEFT, pylon.getSpecialty());
+            pylon.insertFrom(new ItemStack(Items.DIAMOND_SWORD));
+            var cow = summonCow(server, level, pos.east());
+            try {
+                float health = cow.getHealth();
+                pylon.tick(level);
+                assertTrue(cow.getHealth() < health, "Left-click must damage the entity in front of the pylon");
+                assertTrue(pylon.getStoredItem().is(Items.DIAMOND_SWORD));
+                assertTrue(pylon.getStoredItem().getDamageValue() > 0, "The used sword must retain its durability loss");
+                assertEquals(1, pylon.getStoredCount());
+            } finally {
+                cow.discard();
+                level.removeBlock(pos, false);
+                player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            }
+        });
+    }
+
+    @Test
+    void rightClickerFeedsTheCowAndCapturesItsEssenceWhenBibliomaniaIsPresent(MinecraftServer server) {
+        server.executeBlocking(() -> {
+            var level = testLevel(server);
+            var pos = new BlockPos(112, 128, 112);
+            var pylon = place(level, pos, false, "clicker_upgrade,speed_upgrade_6");
+            pylon.setWorkDirection(Direction.EAST);
+            pylon.insertFrom(new ItemStack(Items.WHEAT));
+            var cow = summonCow(server, level, pos.east());
+            try {
+                float health = cow.getHealth();
+                pylon.tick(level);
+                assertEquals(health, cow.getHealth());
+                assertEquals(0, pylon.getStoredCount(), "Right-click must feed the cow with the stored wheat");
+                var book = PylonUpgradeData.item("bibliomania:essence_book");
+                if (!book.isEmpty()) {
+                    pylon.insertFrom(book.copy());
+                    pylon.tick(level);
+                    ItemStack stored = pylon.getStoredItem();
+                    assertEquals(1, pylon.getStoredCount());
+                    assertTrue(stored.is(book.getItem()));
+                    assertFalse(PylonItemRules.exactlyEqual(book, stored), "Bibliomania must update the book's contents");
+                    try {
+                        var essence = stored.getItem().getClass().getMethod("contents", ItemStack.class).invoke(null, stored);
+                        assertTrue((boolean) essence.getClass().getMethod("isSet").invoke(essence));
+                        System.out.println("PYLON_BIBLIOMANIA_ESSENCE_CAPTURED");
+                    } catch (ReflectiveOperationException e) {
+                        fail("Could not inspect the captured essence", e);
+                    }
+                    assertTrue(cow.isAlive());
+                }
+            } finally {
+                cow.discard();
+                level.removeBlock(pos, false);
+            }
+        });
+    }
+
+    private static LivingEntity summonCow(MinecraftServer server, ServerLevel level, BlockPos target) {
+        level.setBlock(target, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+        var source = server.createCommandSourceStack().withLevel(level).withPosition(Vec3.atBottomCenterOf(target));
+        server.getCommands().performPrefixedCommand(source, "summon minecraft:cow ~ ~ ~ {NoAI:1b,Tags:[\"gsp_clicker_test\"]}");
+        return level.getEntitiesOfClass(LivingEntity.class, new AABB(target), LivingEntity::isAlive)
+            .stream().findFirst().orElseThrow();
     }
 
     @Test

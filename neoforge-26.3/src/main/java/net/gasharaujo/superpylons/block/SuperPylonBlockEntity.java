@@ -15,7 +15,8 @@ import java.util.function.BiFunction;
 import net.gasharaujo.superpylons.SuperPylonsMod;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.block.BucketPickup;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
@@ -347,7 +348,12 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
     }
 
     @Override
-    protected void attackMob(ServerPlayer player, Mob mob, ItemStack weapon) {
+    protected void interactWithEntity(ServerPlayer player, Entity entity, Vec3 hit) {
+        player.interactOn(entity, InteractionHand.MAIN_HAND, hit.subtract(entity.position()));
+    }
+
+    @Override
+    protected void attackEntity(ServerPlayer player, Entity entity, ItemStack weapon) {
         ItemStack previous = player.getMainHandItem();
         int cooldown = player.attackStrengthTicker;
         int swapCooldown = player.itemSwapTicker;
@@ -356,7 +362,7 @@ public final class SuperPylonBlockEntity extends PylonBlockEntityBase {
         try {
             player.attackStrengthTicker = Integer.MAX_VALUE;
             player.itemSwapTicker = Integer.MAX_VALUE;
-            player.attack(mob);
+            player.attack(entity);
         } finally {
             player.itemSwapTicker = swapCooldown;
             player.attackStrengthTicker = cooldown;
